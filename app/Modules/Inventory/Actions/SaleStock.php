@@ -58,7 +58,7 @@ final class SaleStock
      *
      * @param  array<string, list<array{item: string, per_unit: string}>>  $plan
      */
-    public function consume(array $plan, Order $order, string $orderItemId, string $variantId, int $quantity, string $userId): ?int
+    public function consume(array $plan, Order $order, string $orderItemId, string $variantId, int $quantity, ?string $userId): ?int
     {
         $uses = $plan[$variantId] ?? [];
 
@@ -87,7 +87,7 @@ final class SaleStock
      *
      * @param  'void'|'refund'  $type
      */
-    public function giveBack(Order $order, string $type, string $userId, string $reason): void
+    public function giveBack(Order $order, string $type, ?string $userId, string $reason): void
     {
         $taken = StockMovement::query()
             ->where('order_id', $order->id)

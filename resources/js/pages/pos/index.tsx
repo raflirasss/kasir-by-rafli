@@ -14,6 +14,7 @@ import {
     StickyNote,
     Trash2,
     Wallet,
+    ReceiptText,
 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
@@ -55,7 +56,9 @@ import { cacheCashierPage } from '@/lib/pwa';
 import { cn } from '@/lib/utils';
 import { pos } from '@/routes';
 import { receipt } from '@/routes/orders';
+import { index as openOrdersIndex } from '@/routes/open-orders';
 import { checkout } from '@/routes/pos';
+import { store as storeBill } from '@/routes/pos/bills';
 import { show as showShift, store as openShift } from '@/routes/shifts';
 
 type Variant = {
@@ -125,6 +128,7 @@ type Props = {
     categories: { id: string; name: string }[];
     products: Product[];
     held: HeldCart[];
+    open_orders: { bills: number; waiting: number };
 };
 
 type Line = {
@@ -148,6 +152,8 @@ type Sale = {
     table_name?: string | null;
     /** Saved on this device, not yet on the server. */
     offline?: boolean;
+    /** Saved as a bill, to be paid later. */
+    open?: boolean;
 };
 
 type Stored = { lines: Line[]; clientUuid: string };
@@ -618,7 +624,9 @@ function SaleDoneDialog({
                     <DialogTitle>
                         {sale.offline
                             ? 'Tersimpan offline'
-                            : 'Transaksi berhasil'}
+                            : sale.open
+                              ? 'Tagihan disimpan'
+                              : 'Transaksi berhasil'}
                     </DialogTitle>
                     <DialogDescription className="num">
                         {sale.offline
@@ -643,22 +651,37 @@ function SaleDoneDialog({
                         )}
                     </div>
                 )}
-                <div className="rounded-md border-2 border-foreground bg-sun px-4 py-3 text-center text-ink">
-                    <p className="text-xs font-semibold tracking-wide uppercase">
-                        Kembalian
-                    </p>
-                    <p className="num font-display text-4xl font-bold">
-                        {formatRupiah(sale.change)}
-                    </p>
-                    <p className="num mt-1 text-sm">
-                        Total {formatRupiah(sale.grand_total)}
-                        {sale.card > 0 && ` · Kartu ${formatRupiah(sale.card)}`}
-                        {sale.tendered > 0 &&
-                            ` · Tunai ${formatRupiah(sale.tendered)}`}
-                    </p>
-                </div>
+                {sale.open ? (
+                    <div className="rounded-md border-2 border-foreground bg-sun px-4 py-3 text-center text-ink">
+                        <p className="text-xs font-semibold tracking-wide uppercase">
+                            Belum dibayar
+                        </p>
+                        <p className="num font-display text-4xl font-bold">
+                            {formatRupiah(sale.grand_total)}
+                        </p>
+                        <p className="mt-1 text-sm">
+                            Bayar nanti dari menu Tagihan.
+                        </p>
+                    </div>
+                ) : (
+                    <div className="rounded-md border-2 border-foreground bg-sun px-4 py-3 text-center text-ink">
+                        <p className="text-xs font-semibold tracking-wide uppercase">
+                            Kembalian
+                        </p>
+                        <p className="num font-display text-4xl font-bold">
+                            {formatRupiah(sale.change)}
+                        </p>
+                        <p className="num mt-1 text-sm">
+                            Total {formatRupiah(sale.grand_total)}
+                            {sale.card > 0 &&
+                                ` · Kartu ${formatRupiah(sale.card)}`}
+                            {sale.tendered > 0 &&
+                                ` · Tunai ${formatRupiah(sale.tendered)}`}
+                        </p>
+                    </div>
+                )}
                 <DialogFooter className="sm:justify-center">
-                    {!sale.offline && (
+                    {!sale.offline && !sale.open && (
                         <Button variant="outline" onClick={print}>
                             <Printer />
                             Cetak struk
@@ -681,9 +704,11 @@ function Register({
     held,
     discounts,
     tables,
+    openOrders,
 }: {
     branch: PosBranch;
     tables: DiningTable[];
+    openOrders: Props['open_orders'];
     shift: Shift;
     categories: Props['categories'];
     products: Product[];
@@ -980,6 +1005,46 @@ function Register({
         );
     };
 
+    /** Order now, pay later: the cart goes to the kitchen as an open bill. */
+    const saveBill = () => {
+        if (!navigator.onLine) {
+            setError('Tagihan hanya bisa disimpan saat online.');
+
+            return;
+        }
+
+        router.post(
+            storeBill.url(),
+            {
+                client_uuid: cart.clientUuid,
+                items: cart.lines.map((line) => ({
+                    variant_id: line.variantId,
+                    quantity: line.quantity,
+                    note: line.note || null,
+                    modifier_option_ids: line.modifierIds,
+                })),
+                discount_id: discountId,
+                ...servicePayload(service),
+                expected_total: total,
+            },
+            {
+                preserveScroll: true,
+                preserveState: true,
+                onStart: () => {
+                    setProcessing(true);
+                    setError(undefined);
+                },
+                onFinish: () => setProcessing(false),
+                onSuccess: () => {
+                    setDiscountId(null);
+                    setService(NO_SERVICE);
+                    cart.reset();
+                },
+                onError: (errors) => setError(firstError(errors)),
+            },
+        );
+    };
+
     return (
         <div className="grid flex-1 gap-4 p-4 md:p-6 lg:grid-cols-[minmax(0,1fr)_21rem] lg:items-start xl:grid-cols-[minmax(0,1fr)_24rem]">
             <section className="grid min-w-0 gap-4">
@@ -1003,6 +1068,17 @@ function Register({
                         >
                             <ListRestart />
                             Ditahan ({held.length})
+                        </Button>
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={openOrdersIndex()}>
+                                <ReceiptText />
+                                Tagihan ({openOrders.bills})
+                                {openOrders.waiting > 0 && (
+                                    <Badge className="ml-1 bg-coral text-ink">
+                                        {openOrders.waiting} QR baru
+                                    </Badge>
+                                )}
+                            </Link>
                         </Button>
                         <Button asChild variant="outline" size="sm">
                             <Link href={showShift(shift.id)}>
@@ -1372,6 +1448,15 @@ function Register({
                                 F2
                             </kbd>
                         </Button>
+                        <Button
+                            variant="outline"
+                            className="w-full"
+                            disabled={!canPay || processing}
+                            onClick={saveBill}
+                        >
+                            <ReceiptText />
+                            Simpan sebagai tagihan
+                        </Button>
                         <p className="text-center text-xs text-muted-foreground">
                             Total dihitung ulang oleh server saat dibayar.
                         </p>
@@ -1447,6 +1532,7 @@ export default function PosIndex({
     held,
     discounts,
     tables,
+    open_orders,
 }: Props) {
     return (
         <>
@@ -1473,6 +1559,7 @@ export default function PosIndex({
                     held={held}
                     discounts={discounts}
                     tables={tables}
+                    openOrders={open_orders}
                 />
             )}
         </>

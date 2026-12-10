@@ -28,7 +28,7 @@ export type OrderDetail = {
     branch: string;
     cashier: string;
     completed_at: string;
-    status: 'completed' | 'voided';
+    status: 'open' | 'completed' | 'voided';
     payment_status: string;
     offline: boolean;
     service_type: 'takeaway' | 'dine_in';

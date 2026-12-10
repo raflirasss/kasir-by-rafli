@@ -18,6 +18,8 @@ void createInertiaApp({
         switch (true) {
             case name === 'welcome':
             case name === 'orders/receipt':
+            case name === 'restaurant/qr':
+            case name.startsWith('guest/'):
                 return null;
             case name.startsWith('auth/'):
             case name.startsWith('onboarding/'):

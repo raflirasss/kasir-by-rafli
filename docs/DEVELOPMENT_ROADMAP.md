@@ -4,7 +4,7 @@ The platform is built in eight phases. A phase is finished only when its exit
 criteria are met and its tests are green; the next major phase does not start
 while critical tests of the current one fail.
 
-**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) part 1 built; part 2 (QR ordering, pay later) is next.**
+**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) parts 1 and 2 built; part 3 (realtime with Reverb, public queue display) is next.**
 
 ## Phase summary
 
@@ -405,15 +405,32 @@ with table, name and queue number followed through the kitchen display).
 Browser: settings, a table, a dine-in sale (queue 1, table A1), the ticket
 on the kitchen display.
 
-### Part 2 (next)
+### Part 2 built (2026-12-10)
 
-- [ ] QR code per table: opaque, hashed, rotatable token; public menu and
-      ordering without login; rate limited; cannot reach another table,
-      branch or tenant
-- [ ] Open bills: order now, pay later (needed for QR orders); orders
-      confirmed by staff before they reach the kitchen
+- [x] Open bills: "Simpan sebagai tagihan" at the till sends the order to
+      the kitchen now; it is paid later from "Tagihan" into the shift of
+      whoever takes the money (it survives the shift that opened it).
+      Cancelling an unpaid bill needs `order.void`; stock comes back.
+- [x] QR code per table: random 40-character token, stored as a SHA-256
+      hash (lookup) and encrypted (to print again); replaceable, which
+      kills printed copies; the URL holds nothing else
+- [x] Public menu and ordering without an account (`/t/{token}`), mobile
+      first; branch switch "Pesan lewat QR meja"; rate limited per address
+      and per code; at most 3 unconfirmed orders per table
+- [x] QR orders wait for staff ("Terima" / "Tolak") before they get a queue
+      number and reach the kitchen; guests follow their order on a status
+      page (opaque reference, refreshed every 10 s) and pay at the till
+- [x] Order and payment status kept apart: `open/unpaid` →
+      `completed/paid`, or `voided`; open bills are not revenue
+- [x] Printable QR cards per branch; demo tables at Pusat have codes
 
-### Part 3
+Checks: Pest 280 passed (2193 assertions; new `OpenOrderTest`, 9 tests),
+PHPStan 0, TypeScript/lint/build pass, Playwright 8/8 (adds a guest on a
+phone ordering from table A2, the cashier accepting and taking the money,
+the guest seeing "Lunas"). Browser: QR switched on, QR card printed,
+guest menu with sizes on a phone, order sent, accepted at the till.
+
+### Part 3 (next)
 
 - [ ] Realtime with Laravel Reverb (private channels per tenant and branch)
       replacing polling; public queue display screen with an opaque key

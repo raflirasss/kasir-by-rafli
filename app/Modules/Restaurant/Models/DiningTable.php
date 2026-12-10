@@ -19,11 +19,16 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property int $seats
  * @property bool $is_active
  * @property int $sort_order
+ * @property string|null $qr_token_hash
+ * @property string|null $qr_token_encrypted
+ * @property CarbonImmutable|null $qr_rotated_at
  * @property CarbonImmutable|null $deleted_at
  */
 class DiningTable extends Model
 {
     use BelongsToTenant, HasUuids, SoftDeletes;
+
+    protected $hidden = ['qr_token_hash', 'qr_token_encrypted'];
 
     protected $attributes = [
         'seats' => 2,
@@ -41,6 +46,7 @@ class DiningTable extends Model
             'is_active' => 'boolean',
             'sort_order' => 'integer',
             'deleted_at' => 'immutable_datetime',
+            'qr_rotated_at' => 'immutable_datetime',
         ];
     }
 }

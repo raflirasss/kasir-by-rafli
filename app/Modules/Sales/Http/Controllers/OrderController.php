@@ -29,7 +29,7 @@ class OrderController extends Controller
 
         $request->validate([
             'date' => ['nullable', 'date_format:Y-m-d'],
-            'status' => ['nullable', Rule::in(['completed', 'voided', 'refunded'])],
+            'status' => ['nullable', Rule::in(['open', 'completed', 'voided', 'refunded'])],
             'branch' => ['nullable', 'uuid'],
             'search' => ['nullable', 'string', 'max:40'],
         ]);
@@ -44,7 +44,7 @@ class OrderController extends Controller
         $query = $scope->apply(Order::query())
             ->when($filters['date'] !== '', fn ($q) => $q->whereDate('business_date', $filters['date']))
             ->when($filters['status'] === 'refunded', fn ($q) => $q->where('status', Order::STATUS_COMPLETED)->where('payment_status', Order::PAYMENT_REFUNDED))
-            ->when(in_array($filters['status'], ['completed', 'voided'], true), fn ($q) => $q->where('status', $filters['status']))
+            ->when(in_array($filters['status'], ['open', 'completed', 'voided'], true), fn ($q) => $q->where('status', $filters['status']))
             ->when($filters['branch'] !== '', fn ($q) => $q->where('branch_id', $filters['branch']))
             ->when($filters['search'] !== '', fn ($q) => $q->where('number', 'ilike', '%'.addcslashes($filters['search'], '\\%_').'%'));
 
@@ -64,7 +64,7 @@ class OrderController extends Controller
                 'id' => $order->id,
                 'number' => $order->number,
                 'branch' => $order->branch->name,
-                'cashier' => $order->cashier->name,
+                'cashier' => $order->cashier_user_id === null ? '—' : $order->cashier->name,
                 'completed_at' => $time->format($order->completed_at, $order->branch),
                 'status' => $order->status,
                 'payment_status' => $order->payment_status,
@@ -176,7 +176,7 @@ class OrderController extends Controller
             'id' => $order->id,
             'number' => $order->number,
             'branch' => $order->branch->name,
-            'cashier' => $order->cashier->name,
+            'cashier' => $order->cashier_user_id === null ? '—' : $order->cashier->name,
             'completed_at' => $time->format($order->completed_at, $order->branch),
             'status' => $order->status,
             'payment_status' => $order->payment_status,

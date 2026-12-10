@@ -27,6 +27,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property bool $kitchen_enabled Orders go to the kitchen display.
  * @property bool $queue_enabled Orders get a queue number.
  * @property string $queue_reset daily | shift
+ * @property bool $qr_ordering_enabled Guests may order from table QR codes.
  */
 #[Fillable(['name', 'code', 'phone', 'address', 'city', 'timezone', 'service_charge_bp'])]
 class Branch extends Model
@@ -41,6 +42,7 @@ class Branch extends Model
         'kitchen_enabled' => false,
         'queue_enabled' => false,
         'queue_reset' => 'daily',
+        'qr_ordering_enabled' => false,
     ];
 
     /**
@@ -54,6 +56,7 @@ class Branch extends Model
             'service_charge_bp' => 'integer',
             'kitchen_enabled' => 'boolean',
             'queue_enabled' => 'boolean',
+            'qr_ordering_enabled' => 'boolean',
         ];
     }
 

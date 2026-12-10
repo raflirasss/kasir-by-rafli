@@ -274,12 +274,30 @@ Current branch from the switcher; another branch's table or ticket is 404.
 `POST /pos/checkout` and each sale in `POST /pos/sync` accept
 `service_type` (`takeaway`/`dine_in`), `table_id` and `customer_name`.
 
-### 4.4 Public QR ordering — PLANNED (Phase 6)
+### 4.3d Open bills — built (Phase 6, part 2)
 
-- `GET /q/{token}` — menu for the table identified by an opaque token. The URL
-  contains no tenant, branch or table id.
-- `POST /q/{token}/orders`, `GET /q/{token}/orders/{public_ref}` — submit and
-  track. Rate limited; tokens are rotatable.
+| Method | Path                                   | Purpose                                               | Permission                                    |
+| ------ | -------------------------------------- | ----------------------------------------------------- | --------------------------------------------- |
+| POST   | `/pos/bills`                           | Cart as a bill (same body as checkout, without money) | `pos.use`, open shift                         |
+| GET    | `/open-orders`                         | Open bills and QR orders of the branch                | `pos.use`                                     |
+| POST   | `/open-orders/{order}/confirm`         | Accept a QR order (queue number, kitchen)             | `pos.use`                                     |
+| POST   | `/open-orders/{order}/settle`          | `tendered`, `card_amount`, `card_reference`           | `pos.use`, open shift                         |
+| POST   | `/open-orders/{order}/cancel`          | `reason`; rejecting a QR order or cancelling a bill   | `pos.use`; a confirmed bill also `order.void` |
+| GET    | `/restaurant/qr`                       | Printable codes (`?table=` for one)                   | `restaurant.manage`                           |
+| POST   | `/restaurant/tables/{table}/rotate-qr` | New code; old one stops working                       | `restaurant.manage`                           |
+
+### 4.4 Public QR ordering — built (Phase 6, part 2)
+
+No account. The token (40 letters and digits) decides tenant, branch and
+table; every failure is the same 404. Limits: 120 page views a minute per
+address; 6 orders a minute per address and 10 per code; 3 unconfirmed
+orders per table.
+
+- `GET /t/{token}` — menu at the branch's prices (no SKUs or barcodes).
+- `POST /t/{token}/orders` — `client_uuid`, `customer_name`, `items[]`
+  (`variant_id`, `quantity` ≤ 50, `note`, `modifier_option_ids`),
+  `expected_total`. Any ids for table, branch or tenant are ignored.
+- `GET /t/{token}/orders/{ref}` — status of an order of that table only.
 
 ### 4.5 Realtime channels — PLANNED (Phase 6)
 

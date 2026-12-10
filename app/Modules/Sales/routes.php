@@ -2,6 +2,7 @@
 
 use App\Modules\Sales\Http\Controllers\HeldCartController;
 use App\Modules\Sales\Http\Controllers\OfflineSyncController;
+use App\Modules\Sales\Http\Controllers\OpenOrderController;
 use App\Modules\Sales\Http\Controllers\OrderController;
 use App\Modules\Sales\Http\Controllers\PosController;
 use App\Modules\Sales\Http\Controllers\ShiftController;
@@ -29,4 +30,12 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function () {
     Route::get('orders/{order}/receipt', [OrderController::class, 'receipt'])->name('orders.receipt')->whereUuid('order');
     Route::post('orders/{order}/void', [OrderController::class, 'void'])->name('orders.void')->whereUuid('order');
     Route::post('orders/{order}/refund', [OrderController::class, 'refund'])->name('orders.refund')->whereUuid('order');
+});
+
+Route::middleware(['auth', 'verified', 'tenant'])->group(function () {
+    Route::get('open-orders', [OpenOrderController::class, 'index'])->name('open-orders.index');
+    Route::post('pos/bills', [OpenOrderController::class, 'store'])->name('pos.bills.store')->middleware('throttle:60,1');
+    Route::post('open-orders/{order}/settle', [OpenOrderController::class, 'settle'])->name('open-orders.settle')->whereUuid('order');
+    Route::post('open-orders/{order}/confirm', [OpenOrderController::class, 'confirm'])->name('open-orders.confirm')->whereUuid('order');
+    Route::post('open-orders/{order}/cancel', [OpenOrderController::class, 'cancel'])->name('open-orders.cancel')->whereUuid('order');
 });

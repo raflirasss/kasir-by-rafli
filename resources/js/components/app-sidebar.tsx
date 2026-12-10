@@ -15,6 +15,7 @@ import {
     ShoppingBasket,
     ChefHat,
     UtensilsCrossed,
+    NotebookPen,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
@@ -37,6 +38,7 @@ import { index as restaurant } from '@/routes/restaurant';
 import { index as purchases } from '@/routes/inventory/purchases';
 import { index as offlineConflicts } from '@/routes/offline-conflicts';
 import { index as products } from '@/routes/catalog/products';
+import { index as openOrders } from '@/routes/open-orders';
 import { index as orders } from '@/routes/orders';
 import { index as shifts } from '@/routes/shifts';
 import { index as activity } from '@/routes/activity';
@@ -49,6 +51,12 @@ import type { NavItem } from '@/types';
 const navItems: NavItem[] = [
     { title: 'Dasbor', href: dashboard(), icon: LayoutGrid },
     { title: 'Kasir', href: pos(), icon: ShoppingCart, permission: 'pos.use' },
+    {
+        title: 'Tagihan',
+        href: openOrders(),
+        icon: NotebookPen,
+        permission: 'pos.use',
+    },
     {
         title: 'Transaksi',
         href: orders(),

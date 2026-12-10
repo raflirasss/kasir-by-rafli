@@ -20,7 +20,7 @@ type Order = {
     branch: string;
     cashier: string;
     completed_at: string;
-    status: 'completed' | 'voided';
+    status: 'open' | 'completed' | 'voided';
     payment_status: string;
     offline: boolean;
     items_count: number;
@@ -45,6 +45,10 @@ export function StatusBadge({
 }) {
     if (status === 'voided') {
         return <Badge variant="destructive">Dibatalkan</Badge>;
+    }
+
+    if (status === 'open') {
+        return <Badge className="bg-sun text-ink">Belum dibayar</Badge>;
     }
 
     return paymentStatus === 'refunded' ? (
@@ -121,6 +125,7 @@ export default function OrdersIndex({
                         aria-label="Status"
                     >
                         <option value="">Semua status</option>
+                        <option value="open">Belum dibayar</option>
                         <option value="completed">Selesai</option>
                         <option value="voided">Dibatalkan</option>
                         <option value="refunded">Refund</option>

@@ -263,7 +263,33 @@ is informational.
   time from the status the screen showed (row lock), so two screens cannot
   skip or repeat a step. Tickets are never deleted.
 - `kitchen.use` gives a kitchen screen without cash, sales or settings.
-- No public (unauthenticated) route exists yet; QR ordering comes in part 2.
+- Open bills: an open order holds no money (database check); it is paid
+  once (row lock) into the shift of the member who takes the money.
+  Cancelling one that may be in the kitchen needs `order.void`.
+
+## 8c. Public QR ordering — built (Phase 6, part 2)
+
+The first routes without an account. Threats and answers:
+
+- **Guessing or enumerating codes**: 40 random letters and digits (about
+  238 bits); stored only as a SHA-256 hash for lookup (and encrypted with
+  the app key for reprinting); the lookup is rate limited before it runs;
+  every failure (unknown, replaced, table not in use, branch switched off,
+  business suspended) is the same 404.
+- **Reaching another table, branch or tenant**: the token alone decides
+  them, on the server; ids in the request are ignored. The lookup lifts
+  the tenant filter for that single query, then the request runs inside
+  that tenant like any other. An order's status page needs both the
+  table's token and the order's random reference.
+- **Prank or flood orders**: nothing reaches the kitchen until staff accept
+  it; 3 waiting orders per table; per-address and per-code limits.
+- **Price tampering**: the server prices everything; a different shown
+  total is refused. No discounts from the guest side.
+- **Payment**: guests cannot pay or mark anything paid here; they pay at
+  the till (QRIS will come with a provider, never by a button).
+- **Data exposure**: the menu shows names and prices only; no member,
+  branch list or tenant data is shared to the page; guest names are kept
+  only on the order (UU PDP: purpose-limited, entered by the guest).
 
 ## 9. Audit logging — built (Phase 1)
 

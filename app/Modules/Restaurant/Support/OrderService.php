@@ -24,7 +24,7 @@ final class OrderService
      * Offline sales are not `strict`: a table removed since the sale is
      * dropped instead of refusing a sale that already happened.
      */
-    public function apply(Order $order, Branch $branch, CashSession $session, ServiceDetails $service, bool $strict = true): void
+    public function apply(Order $order, Branch $branch, ServiceDetails $service, bool $strict = true): void
     {
         $order->service_type = $service->type;
         $order->customer_name = $service->customerName;
@@ -46,9 +46,35 @@ final class OrderService
             $order->table_name = $table?->name;
         }
 
-        $order->queue_number = $branch->queue_enabled
-            ? $this->nextQueueNumber($branch, $branch->queue_reset === 'shift' ? 's:'.$session->id : 'd:'.$order->business_date->toDateString())
-            : null;
+    }
+
+    /**
+     * A queue number for an order on its way to the kitchen. Per shift when
+     * the branch says so and a shift is at hand; otherwise per business day.
+     */
+    public function assignQueueNumber(Order $order, Branch $branch, ?CashSession $session): void
+    {
+        if (! $branch->queue_enabled || $order->queue_number !== null) {
+            return;
+        }
+
+        $order->queue_number = $this->nextQueueNumber($branch, $branch->queue_reset === 'shift' && $session !== null
+            ? 's:'.$session->id
+            : 'd:'.$order->business_date->toDateString());
+    }
+
+    /**
+     * A QR order confirmed by staff: it gets its queue number and goes to the
+     * kitchen now.
+     */
+    public function confirm(Order $order, Branch $branch, ?CashSession $session, string $userId): void
+    {
+        $order->confirmed_at = CarbonImmutable::now();
+        $order->confirmed_by_user_id = $userId;
+        $this->assignQueueNumber($order, $branch, $session);
+        $order->save();
+
+        $this->openTicket($order, $branch, $order->items()->where('to_kitchen', true)->exists());
     }
 
     /**

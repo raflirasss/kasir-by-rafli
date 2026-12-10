@@ -7,8 +7,8 @@ monolith with an Inertia + React front end.
 > **Status (2026-12-10): Phases 1 (Foundation) and 2 (Core POS) are
 > complete; Phase 3 is done except QRIS, which waits for a QRIS provider
 > account. Phase 4 (offline sales) is complete; Phase 5 (inventory) is built
-> except production batches; Phase 6 (restaurant) part 1 is built.** There
-> is no QRIS, QR ordering or reporting yet. See
+> except production batches; Phase 6 (restaurant) parts 1–2 are built.**
+> There is no QRIS, realtime push or reporting yet. See
 > [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 
 ## What works today
@@ -43,6 +43,8 @@ monolith with an Inertia + React front end.
   transfers between branches with stock in transit
 - Restaurant: tables, takeaway or dine in, queue numbers, and a kitchen
   display that follows each order from new to collected
+- Bills paid later, and ordering from a QR code on the table (guests order
+  on their phone, staff accept, payment at the till)
 - Hold and resume carts, modifiers (e.g. sugar level, extra shot),
   predefined discounts, per-branch service charge and per-branch prices
 - Neo Brutalism design system on Tailwind 4 + shadcn/ui, Indonesian UI

@@ -1,5 +1,12 @@
-import { Head, router, useForm } from '@inertiajs/react';
-import { Pencil, Plus, Trash2, UtensilsCrossed } from 'lucide-react';
+import { Head, Link, router, useForm } from '@inertiajs/react';
+import {
+    Pencil,
+    Plus,
+    QrCode,
+    RefreshCw,
+    Trash2,
+    UtensilsCrossed,
+} from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { CheckRow } from '@/components/check-row';
@@ -27,8 +34,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { firstError } from '@/lib/errors';
-import { index, settings as saveSettings } from '@/routes/restaurant';
-import { destroy, store, update } from '@/routes/restaurant/tables';
+import { index, qr, settings as saveSettings } from '@/routes/restaurant';
+import { destroy, rotate, store, update } from '@/routes/restaurant/tables';
 
 type Table = {
     id: string;
@@ -36,6 +43,7 @@ type Table = {
     area: string | null;
     seats: number;
     is_active: boolean;
+    qr_rotated_at: string | null;
 };
 
 type Props = {
@@ -44,6 +52,7 @@ type Props = {
         kitchen_enabled: boolean;
         queue_enabled: boolean;
         queue_reset: 'daily' | 'shift';
+        qr_ordering_enabled: boolean;
     };
     tables: Table[];
 };
@@ -54,6 +63,8 @@ export default function Restaurant({ branch, settings, tables }: Props) {
     const [removing, setRemoving] = useState<Table | null>(null);
     const [removeBusy, setRemoveBusy] = useState(false);
     const [removeError, setRemoveError] = useState<string>();
+    const [rotating, setRotating] = useState<Table | null>(null);
+    const [rotateBusy, setRotateBusy] = useState(false);
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -72,6 +83,23 @@ export default function Restaurant({ branch, settings, tables }: Props) {
             onSuccess: () => setRemoving(null),
             onError: (errors) => setRemoveError(firstError(errors)),
         });
+    };
+
+    const rotateQr = () => {
+        if (!rotating) {
+            return;
+        }
+
+        router.post(
+            rotate.url(rotating.id),
+            {},
+            {
+                preserveScroll: true,
+                onStart: () => setRotateBusy(true),
+                onFinish: () => setRotateBusy(false),
+                onSuccess: () => setRotating(null),
+            },
+        );
     };
 
     return (
@@ -108,6 +136,14 @@ export default function Restaurant({ branch, settings, tables }: Props) {
                                 }
                                 label="Nomor antrian"
                                 description="Dicetak besar di struk dan ditampilkan di layar dapur."
+                            />
+                            <CheckRow
+                                checked={form.data.qr_ordering_enabled}
+                                onChange={(checked) =>
+                                    form.setData('qr_ordering_enabled', checked)
+                                }
+                                label="Pesan lewat QR meja"
+                                description="Tamu memindai QR di meja, memilih menu, lalu kasir mengonfirmasi. Pembayaran tetap di kasir."
                             />
                             {form.data.queue_enabled && (
                                 <Field
@@ -156,10 +192,20 @@ export default function Restaurant({ branch, settings, tables }: Props) {
                                 Dipilih kasir untuk pesanan makan di tempat.
                             </CardDescription>
                         </div>
-                        <Button size="sm" onClick={() => setEditing('new')}>
-                            <Plus />
-                            Tambah meja
-                        </Button>
+                        <div className="flex flex-wrap justify-end gap-2">
+                            {tables.length > 0 && (
+                                <Button asChild size="sm" variant="outline">
+                                    <Link href={qr()}>
+                                        <QrCode />
+                                        Cetak QR meja
+                                    </Link>
+                                </Button>
+                            )}
+                            <Button size="sm" onClick={() => setEditing('new')}>
+                                <Plus />
+                                Tambah meja
+                            </Button>
+                        </div>
                     </CardHeader>
                     <CardContent>
                         {tables.length === 0 ? (
@@ -196,6 +242,17 @@ export default function Restaurant({ branch, settings, tables }: Props) {
                                             <Button
                                                 variant="ghost"
                                                 size="icon"
+                                                aria-label={`Ganti QR meja ${table.name}`}
+                                                title="Ganti QR (kode lama tidak berlaku)"
+                                                onClick={() =>
+                                                    setRotating(table)
+                                                }
+                                            >
+                                                <RefreshCw />
+                                            </Button>
+                                            <Button
+                                                variant="ghost"
+                                                size="icon"
                                                 aria-label={`Ubah meja ${table.name}`}
                                                 onClick={() =>
                                                     setEditing(table)
@@ -229,6 +286,15 @@ export default function Restaurant({ branch, settings, tables }: Props) {
                     onClose={() => setEditing(null)}
                 />
             )}
+            <ConfirmDialog
+                open={rotating !== null}
+                onOpenChange={(open) => !open && setRotating(null)}
+                title={`Ganti QR meja ${rotating?.name ?? ''}?`}
+                description="QR yang sudah dicetak untuk meja ini tidak bisa dipakai lagi. Cetak QR yang baru setelahnya."
+                confirmLabel="Ganti QR"
+                processing={rotateBusy}
+                onConfirm={rotateQr}
+            />
             <ConfirmDialog
                 open={removing !== null}
                 onOpenChange={(open) => !open && setRemoving(null)}

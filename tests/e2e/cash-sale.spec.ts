@@ -484,3 +484,69 @@ test('dine in with a table and queue number, followed on the kitchen display', a
     await ticket.getByRole('button', { name: 'Sudah diambil' }).click();
     await expect(ticket).toHaveCount(0);
 });
+
+test('a guest orders from the table QR code; the cashier accepts it and takes the money', async ({
+    page,
+    browser,
+}) => {
+    await signIn(page, 'demo@kasir.test');
+
+    // The owner is in Pusat since the previous test; its tables have codes.
+    await page.goto('/restaurant/qr');
+    const link = page
+        .getByRole('region', { name: 'QR meja A2' })
+        .locator('[data-test="table-qr-link"]');
+    const url = (await link.getAttribute('href')) ?? '';
+    expect(url).toMatch(/\/t\/[A-Za-z0-9]{40}$/);
+
+    // The guest: another phone, no account.
+    const phone = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+    });
+    const guest = await phone.newPage();
+    await guest.goto(url);
+    await expect(guest.getByRole('heading', { name: 'Meja A2' })).toBeVisible();
+    await guest.getByRole('button', { name: /Teh Tarik/ }).click();
+    await guest
+        .getByRole('dialog')
+        .getByRole('button', { name: /^Tambah · Rp/ })
+        .click();
+    await guest.getByRole('button', { name: /Lihat pesanan/ }).click();
+    await guest.getByLabel('Nama Anda').fill('Sari');
+    await guest.getByRole('button', { name: 'Kirim pesanan' }).click();
+    await expect(guest.locator('[data-test="guest-status"]')).toHaveText(
+        'Menunggu konfirmasi',
+    );
+
+    // The cashier accepts it, then takes the money.
+    await page.goto('/open-orders');
+    const waiting = page
+        .getByRole('region', { name: 'Pesanan QR baru' })
+        .getByRole('article')
+        .filter({ hasText: 'Meja A2 · Sari' });
+    await expect(waiting).toContainText('Teh Tarik');
+    await waiting.getByRole('button', { name: 'Terima' }).click();
+
+    const bill = page
+        .getByRole('region', { name: 'Belum dibayar' })
+        .getByRole('article')
+        .filter({ hasText: 'Meja A2 · Sari' });
+    await expect(bill).toContainText('Antrian');
+    await bill.getByRole('button', { name: 'Bayar' }).click();
+    await page.getByRole('dialog').getByLabel('Uang diterima').fill('50000');
+    await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Terima pembayaran' })
+        .click();
+    await expect(
+        page.getByRole('dialog').getByText('Tagihan lunas'),
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Selesai' }).click();
+    await expect(bill).toHaveCount(0);
+
+    await guest.reload();
+    await expect(guest.locator('[data-test="guest-status"]')).toHaveText(
+        'Lunas',
+    );
+    await phone.close();
+});

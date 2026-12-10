@@ -19,6 +19,7 @@ use App\Modules\Inventory\Models\Supplier;
 use App\Modules\Inventory\Support\StockLedger;
 use App\Modules\Onboarding\Actions\RegisterBusiness;
 use App\Modules\Restaurant\Models\DiningTable;
+use App\Modules\Restaurant\Support\TableQr;
 use App\Modules\Tenancy\Models\TenantUser;
 use App\Modules\Tenancy\Support\TenantContext;
 use Illuminate\Database\Seeder;
@@ -244,6 +245,7 @@ class DemoSeeder extends Seeder
         $main = Branch::query()->where('is_main', true)->firstOrFail();
         $main->kitchen_enabled = true;
         $main->queue_enabled = true;
+        $main->qr_ordering_enabled = true;
         $main->save();
 
         $tables = [['A1', 'Dalam', 2], ['A2', 'Dalam', 2], ['A3', 'Dalam', 4], ['A4', 'Dalam', 4], ['T1', 'Teras', 4], ['T2', 'Teras', 6]];
@@ -255,6 +257,7 @@ class DemoSeeder extends Seeder
             $table->area = $area;
             $table->seats = $seats;
             $table->sort_order = $position;
+            app(TableQr::class)->rotate($table);
             $table->save();
         }
 

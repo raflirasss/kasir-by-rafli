@@ -4,6 +4,7 @@ namespace App\Modules\Sales\Models;
 
 use App\Models\User;
 use App\Modules\Branches\Models\Branch;
+use App\Modules\Restaurant\Models\KitchenTicket;
 use App\Modules\Tenancy\Concerns\BelongsToTenant;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\Eloquent\Collection;
@@ -42,7 +43,11 @@ use LogicException;
  * @property int $change_amount
  * @property int $items_count
  * @property string $client_uuid
- * @property string $cashier_user_id
+ * @property string|null $cashier_user_id Who took the payment; empty while open.
+ * @property string|null $placed_by_user_id Who rang it up; empty for QR orders.
+ * @property CarbonImmutable|null $confirmed_at
+ * @property string|null $confirmed_by_user_id
+ * @property string|null $public_ref
  * @property CarbonImmutable|null $completed_at
  * @property string|null $voided_by_user_id
  * @property CarbonImmutable|null $voided_at
@@ -59,7 +64,8 @@ use LogicException;
  * @property string|null $customer_name
  * @property-read Refund|null $refund
  * @property-read Branch $branch
- * @property-read User $cashier
+ * @property-read User|null $cashier
+ * @property-read User|null $placedBy
  * @property-read User|null $voidedBy
  * @property-read CashSession|null $cashSession
  * @property-read Collection<int, OrderItem> $items
@@ -69,9 +75,13 @@ class Order extends Model
 {
     use BelongsToTenant, HasUuids;
 
+    public const STATUS_OPEN = 'open';
+
     public const STATUS_COMPLETED = 'completed';
 
     public const STATUS_VOIDED = 'voided';
+
+    public const PAYMENT_UNPAID = 'unpaid';
 
     public const PAYMENT_PAID = 'paid';
 
@@ -88,6 +98,7 @@ class Order extends Model
             'voided_at' => 'immutable_datetime',
             'offline_sold_at' => 'immutable_datetime',
             'synced_at' => 'immutable_datetime',
+            'confirmed_at' => 'immutable_datetime',
             'adjustment_total' => 'integer',
             'queue_number' => 'integer',
             'created_at' => 'immutable_datetime',
@@ -102,6 +113,19 @@ class Order extends Model
             'change_amount' => 'integer',
             'items_count' => 'integer',
         ];
+    }
+
+    public function isOpen(): bool
+    {
+        return $this->status === self::STATUS_OPEN;
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function placedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'placed_by_user_id');
     }
 
     protected static function booted(): void
@@ -160,6 +184,14 @@ class Order extends Model
     public function items(): HasMany
     {
         return $this->hasMany(OrderItem::class)->orderBy('position');
+    }
+
+    /**
+     * @return HasOne<KitchenTicket, $this>
+     */
+    public function kitchenTicket(): HasOne
+    {
+        return $this->hasOne(KitchenTicket::class);
     }
 
     /**

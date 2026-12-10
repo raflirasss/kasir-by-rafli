@@ -322,6 +322,21 @@ Migrations `2026_12_16_000001` and `…000002` (grants `restaurant.manage`,
 | `queue_sequences`                                                                       | PK (tenant, branch, scope); scope `d:{date}` or `s:{shift}`                                                                          |
 | `kitchen_tickets`                                                                       | one per order; status `new preparing ready served cancelled` with timestamps tied to status by a check; no delete                    |
 
+## Part A8 — Phase 6 schema, part 2 (open bills, QR ordering)
+
+Migration `2026_12_17_000001`.
+
+| Table / column                                                       | Notes                                                                                                                                           |
+| -------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `orders.status`                                                      | now `open`, `completed` or `voided`; check `orders_open_unpaid`: an open order is `unpaid`, has no payments total, no shift, no completion time |
+| `orders.channel`                                                     | adds `qr`; check: `public_ref` set exactly for QR orders                                                                                        |
+| `orders.cashier_user_id`                                             | now nullable: whoever took the money; required once `completed`                                                                                 |
+| `orders.placed_by_user_id`                                           | who rang it up (empty for QR orders); backfilled from the cashier                                                                               |
+| `orders.confirmed_at`, `confirmed_by_user_id`                        | staff acceptance; only a QR order that is open or voided may lack it                                                                            |
+| `orders.public_ref`                                                  | 24 random characters, unique; the guest's handle on a QR order                                                                                  |
+| `branches.qr_ordering_enabled`                                       | default off                                                                                                                                     |
+| `dining_tables.qr_token_hash`, `qr_token_encrypted`, `qr_rotated_at` | SHA-256 of the token (unique, for lookup) and the token encrypted with the app key                                                              |
+
 ## Part B — Later phases (conceptual, reviewed, not yet migrated)
 
 All tables below carry `id`, `tenant_id`, timestamps, and RLS unless noted.

@@ -6,6 +6,61 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Phase 6: Restaurant, part 2 (open bills, QR table ordering)
+
+### Decisions
+
+1. **Checkout split in two**: `OrderBuilder` (prices, lines, stock, table,
+   queue, kitchen) and `PaymentRecorder` (card part, cash, drawer). A sale
+   uses both at once; a bill or a QR order uses the first now and the
+   second when paid. All 271 earlier tests passed unchanged after the split.
+2. **Open orders have no shift.** The shift is the one that takes the
+   money, so a bill may outlive the shift that opened it and the drawer
+   count stays right.
+3. **QR orders need staff acceptance** before the kitchen sees them or a
+   queue number is spent: a code on a table is public, and a prank should
+   cost one tap.
+4. **Stock leaves when the order is placed** (as at the till) and comes
+   back when it is rejected or cancelled, so the ledger shows what was
+   reserved.
+5. **No payment from the guest page.** QRIS waits for a provider (owner's
+   decision); a guest pays at the till.
+6. **Polling, not push, for now** (10 s on bills and the guest status
+   page); Reverb is part 3.
+7. **Token kept encrypted as well as hashed**, so owners can reprint the
+   same card instead of replacing every code after each print.
+
+### Problems found
+
+- Larastan does not see a column made nullable with `->change()`; the
+  order list checks `cashier_user_id` instead of the nullable relation.
+- A test compared a SQL `sum()` (string) with an integer; cast in the test.
+- An E2E selector matched both "Tambah jumlah" and "Tambah · Rp …".
+- Guest cart prices wrapped on a phone; fixed.
+
+### Verified
+
+- Pest 280 passed (2193 assertions), including `OpenOrderTest` (9 tests:
+  bill across shifts paid by another cashier; cancel needs `order.void`;
+  guest order ignores sent ids, waits for acceptance, not payable before;
+  reject and the 3-waiting cap; price tampering and retries; unknown,
+  replaced, switched-off and inactive codes; tenant and branch isolation;
+  QR printing for managers only and no clear-text token; open bills not
+  counted as revenue).
+- PHPStan 0; TypeScript, lint and build pass; Playwright 8/8.
+- Browser (dev database): QR ordering on, QR card for A1, guest menu on a
+  375 px phone with sizes, order sent ("Menunggu konfirmasi"), accepted at
+  "Tagihan" (queue 2, kitchen "Baru").
+
+### Not verified
+
+- Real phone cameras scanning a printed card (the code holds a plain
+  URL; the E2E opens that URL).
+- Behaviour behind a proxy: per-address limits need the real client
+  address (`TrustProxies`) in production — noted for Phase 8.
+
+---
+
 ## 2026-12-10 — Phase 6: Restaurant, part 1 (tables, queue, kitchen display)
 
 ### Decisions
