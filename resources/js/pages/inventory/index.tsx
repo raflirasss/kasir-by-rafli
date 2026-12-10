@@ -1,12 +1,14 @@
 import { Head, Link, router } from '@inertiajs/react';
 import {
     Archive,
+    ArrowRightLeft,
     BookOpen,
     ClipboardCheck,
     History,
     Package,
     Pencil,
     Plus,
+    ShoppingBasket,
     SlidersHorizontal,
 } from 'lucide-react';
 import { useState } from 'react';
@@ -26,10 +28,13 @@ import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { formatRupiah } from '@/lib/money';
 import { formatQuantity } from '@/lib/quantity';
+import { usePermissions } from '@/hooks/use-permissions';
 import { cn } from '@/lib/utils';
 import { index, movements, recipes } from '@/routes/inventory';
 import { destroy } from '@/routes/inventory/items';
 import { create as opname } from '@/routes/inventory/opname';
+import { index as purchases } from '@/routes/inventory/purchases';
+import { index as transfers } from '@/routes/inventory/transfers';
 
 type Props = {
     branch: { id: string; name: string } | null;
@@ -69,6 +74,7 @@ export default function InventoryIndex({
     units,
     can,
 }: Props) {
+    const permissions = usePermissions();
     const [search, setSearch] = useState(filters.search);
     const [adding, setAdding] = useState(false);
     const [adjusting, setAdjusting] = useState<StockItem | null>(null);
@@ -106,6 +112,20 @@ export default function InventoryIndex({
                             Riwayat
                         </Link>
                     </Button>
+                    <Button asChild variant="outline" size="sm">
+                        <Link href={transfers()}>
+                            <ArrowRightLeft />
+                            Transfer
+                        </Link>
+                    </Button>
+                    {permissions.can('purchasing.manage') && (
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={purchases()}>
+                                <ShoppingBasket />
+                                Pembelian
+                            </Link>
+                        </Button>
+                    )}
                     {can.manage && (
                         <>
                             <Button asChild variant="outline" size="sm">

@@ -12,6 +12,7 @@ import {
     ShoppingCart,
     Users,
     Wallet,
+    ShoppingBasket,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
@@ -29,6 +30,7 @@ import {
 import { usePermissions } from '@/hooks/use-permissions';
 import { dashboard, pos } from '@/routes';
 import { index as inventory } from '@/routes/inventory';
+import { index as purchases } from '@/routes/inventory/purchases';
 import { index as offlineConflicts } from '@/routes/offline-conflicts';
 import { index as products } from '@/routes/catalog/products';
 import { index as orders } from '@/routes/orders';
@@ -60,6 +62,12 @@ const navItems: NavItem[] = [
         href: inventory(),
         icon: Boxes,
         permission: 'inventory.view',
+    },
+    {
+        title: 'Pembelian',
+        href: purchases(),
+        icon: ShoppingBasket,
+        permission: 'purchasing.manage',
     },
     {
         title: 'Transaksi offline',

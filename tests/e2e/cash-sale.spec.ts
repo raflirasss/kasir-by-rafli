@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import type { Page } from '@playwright/test';
+import type { Cookie, Page } from '@playwright/test';
 
 /**
  * The cash sale path, as a cashier and then the owner, on the seeded demo
@@ -10,12 +10,32 @@ import type { Page } from '@playwright/test';
 
 const password = process.env.DEMO_PASSWORD ?? 'password';
 
+// Sign-ins are throttled (5 a minute per account), so each account goes
+// through the login form once and later tests reuse that session.
+const sessions = new Map<string, Cookie[]>();
+
 async function signIn(page: Page, email: string): Promise<void> {
+    const saved = sessions.get(email);
+
+    if (saved) {
+        await page.context().addCookies(saved);
+        await page.goto('/dashboard');
+        await expect(page).toHaveURL(/\/dashboard$/);
+
+        return;
+    }
+
     await page.goto('/login');
     await page.getByPlaceholder('nama@email.com').fill(email);
     await page.getByPlaceholder('Kata sandi').fill(password);
     await page.getByRole('button', { name: 'Masuk', exact: true }).click();
     await expect(page).toHaveURL(/\/dashboard$/);
+    sessions.set(email, await page.context().cookies());
+}
+
+/** The status badge of the purchase order or transfer on screen. */
+function status(page: Page) {
+    return page.locator('main [data-slot="badge"]').first();
 }
 
 async function signOut(page: Page): Promise<void> {
@@ -321,4 +341,76 @@ test('stock: sales deduct it, wastage and a stock count are recorded', async ({
             .locator('td')
             .nth(1),
     ).toHaveText('2.500,5 gram');
+});
+
+test('purchasing and transfers: goods received in part, stock sent to another branch', async ({
+    page,
+}) => {
+    await signIn(page, 'demo@kasir.test');
+
+    // Order 5 litres of milk, 2 arrive today.
+    await page.goto('/inventory/purchases/create');
+    await page
+        .getByLabel('Supplier')
+        .selectOption({ label: 'Susu Segar Lembang' });
+    await page
+        .getByLabel('Barang', { exact: true })
+        .selectOption({ label: 'Susu segar' });
+    await page.getByLabel('Jumlah (ml)').fill('5.000');
+    await page.getByLabel('Harga total').fill('110000');
+    await expect(page.getByText('≈ Rp 22 per ml')).toBeVisible();
+    await page.getByRole('button', { name: 'Simpan PO' }).click();
+    await expect(page.getByText(/PO-\d{4}-\d{4} dibuat\./)).toBeVisible();
+    await expect(status(page)).toHaveText('Dipesan');
+
+    await page.getByLabel('Susu segar').fill('2.000');
+    await page.getByRole('button', { name: 'Terima barang' }).click();
+    await expect(page.getByText('Penerimaan barang dicatat')).toBeVisible();
+    await expect(status(page)).toHaveText('Diterima sebagian');
+
+    // The rest is not coming.
+    await page.getByRole('button', { name: 'Tutup PO' }).click();
+    await page
+        .getByRole('dialog')
+        .getByLabel('Alasan')
+        .fill('Supplier kehabisan');
+    await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Tutup PO' })
+        .click();
+    await expect(status(page)).toHaveText('Ditutup');
+
+    await page.goto('/inventory/movements');
+    await expect(
+        page
+            .getByRole('row')
+            .filter({ hasText: 'Susu segar' })
+            .filter({ hasText: 'Pembelian' })
+            .first(),
+    ).toBeVisible();
+
+    // Two croissants from Pusat to Dago.
+    await page.goto('/inventory/transfers/create');
+    await page
+        .getByLabel('Cabang tujuan')
+        .selectOption({ label: 'Cabang Dago' });
+    await page.getByLabel('Croissant Butter').fill('2');
+    await page.getByRole('button', { name: 'Kirim', exact: true }).click();
+    await expect(
+        page.getByText(/TRF-\d{4}-\d{4} dikirim ke Cabang Dago/),
+    ).toBeVisible();
+    await expect(status(page)).toHaveText('Dalam perjalanan');
+    await expect(
+        page.getByRole('button', { name: 'Terima barang' }),
+    ).toHaveCount(0);
+
+    // Dago receives it.
+    await page.locator('[data-test="branch-switcher"]').click();
+    await page.getByRole('menuitem', { name: /Cabang Dago/ }).click();
+    await expect(page.locator('[data-test="branch-switcher"]')).toContainText(
+        'Cabang Dago',
+    );
+    await page.getByRole('button', { name: 'Terima barang' }).click();
+    await expect(page.getByText(/diterima; stok bertambah/)).toBeVisible();
+    await expect(status(page)).toHaveText('Diterima');
 });

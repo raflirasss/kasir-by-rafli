@@ -4,7 +4,7 @@ The platform is built in eight phases. A phase is finished only when its exit
 criteria are met and its tests are green; the next major phase does not start
 while critical tests of the current one fail.
 
-**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) part 1 built; part 2 (suppliers, purchasing, transfers) is next.**
+**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) is next.**
 
 ## Phase summary
 
@@ -332,11 +332,42 @@ Not proven by an automated test: two sales of the same item in parallel.
 The trigger locks the balance row (`SELECT … FOR UPDATE`), so they queue;
 a single PHP test process cannot run two transactions at once.
 
-### Part 2 (next)
+### Part 2 built (2026-12-10)
 
-- [ ] Suppliers, purchase orders, goods receiving (posts `purchase`)
-- [ ] Transfers between branches (`transfer_out` / `transfer_in`)
-- [ ] Production batches; modifiers that use ingredients (e.g. oat milk)
+- [x] Suppliers (shared by all branches; archived, never deleted; unique
+      name)
+- [x] Purchase orders per branch with running numbers `PO-YYMM-0001`;
+      line price is the whole line in rupiah (per-gram prices are
+      fractions); "received now" for buying at the market
+- [x] Goods receiving in parts: each receipt is append-only and posts
+      `purchase` movements at its share of the line price; the receipt that
+      completes a line takes the rest, so no rupiah is lost to rounding;
+      receiving more than ordered is refused under the order lock
+- [x] Ending an order: cancelled when nothing arrived, closed when part did
+- [x] Transfers `TRF-YYMM-0001`: stock leaves the sender at its average
+      (`transfer_out`), is in transit, and arrives with the same value when
+      the destination receives it (`transfer_in`); the sender can cancel
+      while in transit and the stock returns; sending more than the sender
+      has is refused
+- [x] Permission `purchasing.manage` (manager template); transfers use
+      `inventory.manage`; pages for suppliers, orders, receiving, transfers;
+      every step audited
+- [x] Demo data: three suppliers
+
+Checks: Pest 263 passed (1877 assertions; new `PurchasingTest`, 8 tests),
+PHPStan 0, TypeScript/lint/build pass, Playwright 6/6 (adds a partial
+receipt, closing the order, and a transfer received by the other branch).
+Browser: supplier added, purchase order received at once, stock value
+rose by the purchase.
+
+Not built (moved to later):
+
+- [ ] Production batches (making croissants from flour and butter)
+- [ ] Modifiers that use ingredients (e.g. oat milk instead of milk)
+- [ ] Receiving at a price different from the order, supplier returns,
+      payables to suppliers
+- [ ] Receiving a transfer with a different quantity (today: receive all,
+      then record the difference as wastage)
 
 ## Phase 6 — Restaurant
 

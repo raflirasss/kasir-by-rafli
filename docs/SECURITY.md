@@ -242,6 +242,15 @@ is informational.
 - Outgoing value is computed by the database, not the client.
 - Manual stock-outs cannot exceed the locked current balance; counts read
   the system quantity under the same lock.
+- Purchasing and transfers lock their document row before changing it, so
+  two people receiving the same order or transfer queue; quantities and
+  values are checked on the server against the locked state (no receiving
+  more than ordered, no sending more than the sender holds, no receiving a
+  transfer twice).
+- Supplier, item and branch ids from the form are looked up inside the
+  tenant (RLS + scope); another business's id is "not found". An order is
+  handled only from its own branch, a transfer only from its two branches;
+  receiving is for the destination, cancelling for the sender.
 
 ## 9. Audit logging — built (Phase 1)
 

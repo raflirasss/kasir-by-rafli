@@ -289,6 +289,24 @@ moves the average for incoming stock with a cost, sets `balance_after`, and
 updates the balance. Balance writes pass the RLS check only while the
 trigger has set `app.stock_writer`.
 
+## Part A6 — Phase 5 schema, part 2 (purchasing and transfers)
+
+Migrations `2026_12_15_000001` and `…000002` (grants `purchasing.manage`).
+
+| Table                     | Notes                                                                                                                                      |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `suppliers`               | name (unique, case-insensitive, among non-archived), contact, phone, email, address, note; soft delete                                     |
+| `document_sequences`      | PK (tenant, kind, period `YYMM`); atomic upsert gives `PO-…` and `TRF-…` numbers                                                           |
+| `purchase_orders`         | branch, supplier, number (unique per tenant), status `ordered partial received closed cancelled`, total; check: cancelled ⇔ `cancelled_at` |
+| `purchase_order_lines`    | item, name and unit snapshot, quantity, `total_cost`, `received_quantity` ≤ quantity, `received_cost` ≤ `total_cost`                       |
+| `goods_receipts` (+lines) | append-only; each line: order line, item, quantity, `cost_total`                                                                           |
+| `stock_transfers`         | from ≠ to branch, number, status `in_transit received cancelled` with a check tying status to the timestamps                               |
+| `stock_transfer_lines`    | append-only; item, name and unit snapshot, quantity, `cost_total` as it left the sender                                                    |
+
+Orders and transfers are `enableNoDelete` (status changes, no delete);
+receipts and transfer lines are append-only. All foreign keys are
+composite on `(tenant_id, id)`.
+
 ## Part B — Later phases (conceptual, reviewed, not yet migrated)
 
 All tables below carry `id`, `tenant_id`, timestamps, and RLS unless noted.

@@ -6,8 +6,8 @@ monolith with an Inertia + React front end.
 
 > **Status (2026-12-10): Phases 1 (Foundation) and 2 (Core POS) are
 > complete; Phase 3 is done except QRIS, which waits for a QRIS provider
-> account. Phase 4 (offline sales) is complete; Phase 5 (inventory) part 1
-> is built.** There is no QRIS, purchasing or reporting yet. See
+> account. Phase 4 (offline sales) is complete; Phase 5 (inventory) is built
+> except production batches.** There is no QRIS or reporting yet. See
 > [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 
 ## What works today
@@ -38,6 +38,8 @@ monolith with an Inertia + React front end.
 - Stock: ingredients with recipes and items counted per piece, a ledger
   that cannot be edited, moving-average value, wastage, stock opname, low
   stock
+- Purchasing: suppliers, purchase orders, receiving goods in parts;
+  transfers between branches with stock in transit
 - Hold and resume carts, modifiers (e.g. sugar level, extra shot),
   predefined discounts, per-branch service charge and per-branch prices
 - Neo Brutalism design system on Tailwind 4 + shadcn/ui, Indonesian UI

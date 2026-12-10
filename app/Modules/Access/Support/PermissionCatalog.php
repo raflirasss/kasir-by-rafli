@@ -127,7 +127,11 @@ final class PermissionCatalog
                 ],
                 'inventory.manage' => [
                     'label' => 'Kelola stok',
-                    'description' => 'Menambah barang dan bahan, mengatur resep, menyesuaikan stok, mencatat barang rusak, dan stok opname.',
+                    'description' => 'Menambah barang dan bahan, mengatur resep, menyesuaikan stok, mencatat barang rusak, stok opname, dan transfer stok antar cabang.',
+                ],
+                'purchasing.manage' => [
+                    'label' => 'Kelola pembelian',
+                    'description' => 'Mengelola supplier, membuat dan membatalkan purchase order, dan mencatat penerimaan barang di cabang yang dapat diakses.',
                 ],
             ],
         ],
@@ -168,7 +172,7 @@ final class PermissionCatalog
             'permissions' => [
                 'branch.view', 'member.view', 'member.invite', 'role.view', 'audit.view',
                 'catalog.view', 'catalog.manage', 'pos.use', 'discount.apply', 'order.view', 'order.void', 'order.refund', 'shift.view', 'shift.manage', 'offline.resolve',
-                'inventory.view', 'inventory.manage',
+                'inventory.view', 'inventory.manage', 'purchasing.manage',
             ],
         ],
         'cashier' => [

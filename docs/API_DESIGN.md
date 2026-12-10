@@ -233,6 +233,30 @@ Session routes, current branch from the branch switcher:
 Quantities are strings with a dot and up to three decimals. `POST
 /orders/{order}/refund` accepts `restock` (boolean).
 
+### 4.3b Purchasing and transfers — built (Phase 5, part 2)
+
+Orders are handled from their own branch and transfers from either of their
+branches (current branch from the switcher); anything else is 404.
+
+| Method | Path                                      | Purpose                                                                                   | Permission          |
+| ------ | ----------------------------------------- | ----------------------------------------------------------------------------------------- | ------------------- |
+| GET    | `/inventory/suppliers`                    | Suppliers                                                                                 | `purchasing.manage` |
+| POST   | `/inventory/suppliers`                    | `name`, `contact_name`, `phone`, `email`, `address`, `note`                               | `purchasing.manage` |
+| PATCH  | `/inventory/suppliers/{supplier}`         | Same fields                                                                               | `purchasing.manage` |
+| DELETE | `/inventory/suppliers/{supplier}`         | Archive (refused with open orders)                                                        | `purchasing.manage` |
+| GET    | `/inventory/purchases`                    | Orders of the branch (`status` = `open`, `all` or a status)                               | `purchasing.manage` |
+| GET    | `/inventory/purchases/create`             | Order form                                                                                | `purchasing.manage` |
+| POST   | `/inventory/purchases`                    | `supplier_id`, `lines[] {inventory_item_id, quantity, total_cost}`, `note`, `receive_now` | `purchasing.manage` |
+| GET    | `/inventory/purchases/{order}`            | Order, lines, receipts                                                                    | `purchasing.manage` |
+| POST   | `/inventory/purchases/{order}/receive`    | `lines[] {purchase_order_line_id, quantity}`, `note`                                      | `purchasing.manage` |
+| POST   | `/inventory/purchases/{order}/end`        | `reason`; cancels (nothing received) or closes                                            | `purchasing.manage` |
+| GET    | `/inventory/transfers`                    | Transfers from or to the branch                                                           | `inventory.view`    |
+| GET    | `/inventory/transfers/create`             | Send form                                                                                 | `inventory.manage`  |
+| POST   | `/inventory/transfers`                    | `to_branch_id`, `lines[] {inventory_item_id, quantity}`, `note`                           | `inventory.manage`  |
+| GET    | `/inventory/transfers/{transfer}`         | Transfer                                                                                  | `inventory.view`    |
+| POST   | `/inventory/transfers/{transfer}/receive` | Destination branch only                                                                   | `inventory.manage`  |
+| POST   | `/inventory/transfers/{transfer}/cancel`  | `reason`; sending branch only, while in transit                                           | `inventory.manage`  |
+
 ### 4.4 Public QR ordering — PLANNED (Phase 6)
 
 - `GET /q/{token}` — menu for the table identified by an opaque token. The URL

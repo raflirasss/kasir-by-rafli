@@ -14,6 +14,7 @@ use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Catalog\Models\TaxRate;
 use App\Modules\Inventory\Actions\SaveRecipe;
 use App\Modules\Inventory\Models\InventoryItem;
+use App\Modules\Inventory\Models\Supplier;
 use App\Modules\Inventory\Support\StockLedger;
 use App\Modules\Onboarding\Actions\RegisterBusiness;
 use App\Modules\Tenancy\Models\TenantUser;
@@ -213,6 +214,21 @@ class DemoSeeder extends Seeder
             }
 
             $ledger->post($branch->id, $tracked->id, 'adjustment', '20', ['cost_total' => 20 * 9000, 'reason' => 'Stok awal']);
+        }
+
+        $suppliers = [
+            ['CV Biji Nusantara', 'Pak Dimas', '0812-1111-2222', 'Kirim tiap Senin'],
+            ['Susu Segar Lembang', 'Bu Rina', '0813-3333-4444', null],
+            ['Roti Pagi Bakery', null, '022-555-6666', 'Croissant titip harian'],
+        ];
+
+        foreach ($suppliers as [$name, $contact, $phone, $note]) {
+            $supplier = new Supplier;
+            $supplier->name = $name;
+            $supplier->contact_name = $contact;
+            $supplier->phone = $phone;
+            $supplier->note = $note;
+            $supplier->save();
         }
     }
 }

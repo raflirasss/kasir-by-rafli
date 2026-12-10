@@ -6,6 +6,57 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Phase 5: Inventory, part 2 (purchasing and transfers)
+
+### Decisions
+
+1. **A purchase order moves no stock.** Only goods receipts do, as
+   `purchase` movements with their cost, so the average follows what was
+   actually received.
+2. **Line price, not unit price.** Suppliers quote "1 kg for Rp 250.000";
+   a per-gram price is a fraction. A partial receipt takes its share of
+   the line price, and the receipt that completes the line takes the rest,
+   so the receipts add up to the order exactly.
+3. **One way to end an order.** Nothing received → cancelled; part received
+   → closed. What arrived stays in stock.
+4. **Transfers have a transit state.** Stock leaves the sender when sent
+   and arrives only when the destination confirms, carrying the sender's
+   value. Cancelling returns it to the sender. A different quantity on
+   arrival is not supported yet (record wastage after receiving).
+5. **Document numbers per month** (`PO-2612-0001`) from one atomic upsert,
+   inside the transaction.
+6. **`purchasing.manage`** is separate from `inventory.manage`, so a
+   business can let someone count stock without letting them order goods.
+
+### Problems found
+
+- Two test helpers clashed with an existing global helper name in another
+  Pest file; renamed.
+- Playwright: the sixth sign-in of the same account within a minute hit the
+  login throttle (5/minute). The throttle stays; the E2E spec now signs in
+  through the form once per account and reuses the session.
+- Purchase order form: a multi-line note field pushed the supplier field
+  out of line; it is a single-line input now.
+
+### Verified
+
+- Pest 263 passed (1877 assertions), including `PurchasingTest` (8 tests:
+  partial receipts and their costs, receive at once, over-receiving and
+  receiving after the end refused, branch scoping, transfer value carried,
+  cancel returns stock, supplier rules, permissions and tenant isolation).
+- PHPStan 0 errors; TypeScript, lint and build pass.
+- Playwright 6/6.
+- Browser (dev database): supplier added; purchase order 1.000 g of beans
+  for Rp 260.000 "received now"; inventory value went from Rp 250.000 to
+  Rp 510.000.
+
+### Not verified
+
+- Two people receiving the same order at the same moment (the row lock
+  makes them queue; not exercised by a parallel test).
+
+---
+
 ## 2026-12-10 — Phase 5: Inventory, part 1
 
 ### Decisions
