@@ -1,6 +1,8 @@
 import { Form, Head } from '@inertiajs/react';
+import { useState } from 'react';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
+import PasswordStrength from '@/components/password-strength';
 import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,6 +18,8 @@ type Props = {
 };
 
 export default function Register({ passwordRules, googleLogin }: Props) {
+    const [password, setPassword] = useState('');
+
     return (
         <>
             <Head title="Daftar" />
@@ -83,9 +87,13 @@ export default function Register({ passwordRules, googleLogin }: Props) {
                                     tabIndex={3}
                                     autoComplete="new-password"
                                     name="password"
-                                    placeholder="Kata sandi"
+                                    placeholder="Minimal 8 karakter"
                                     passwordrules={passwordRules}
+                                    onChange={(e) =>
+                                        setPassword(e.target.value)
+                                    }
                                 />
+                                <PasswordStrength password={password} />
                                 <InputError message={errors.password} />
                             </div>
 

@@ -38,11 +38,12 @@ class AppServiceProvider extends ServiceProvider
         );
 
         Password::defaults(fn (): ?Password => app()->isProduction()
-            ? Password::min(12)
-                ->mixedCase()
+            // At least 8 characters with letters and numbers, and not a
+            // password known from data leaks. The register form shows a
+            // strength hint to encourage longer ones.
+            ? Password::min(8)
                 ->letters()
                 ->numbers()
-                ->symbols()
                 ->uncompromised()
             : null,
         );

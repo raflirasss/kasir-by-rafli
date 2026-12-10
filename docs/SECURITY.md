@@ -32,8 +32,10 @@ forgotten `WHERE tenant_id`).
 - Rate limits: login 5/min per email+IP, two-factor 5/min, passkeys 10/min,
   password update 6/min.
 - Sensitive settings require recent password confirmation.
-- In production, password policy requires 12+ characters, mixed case, numbers,
-  symbols, and a breach check.
+- In production, passwords need 8+ characters with letters and numbers and
+  must not appear in known breaches (owner decision: 12 with symbols was too
+  strict for a demo). The register form shows a strength hint (Lemah / Kuat /
+  Sangat kuat); the server rule is what counts.
 - User ids are UUIDs.
 
 Planned: Sanctum device tokens bound to tenant, branch and device (Phase 2/4);
