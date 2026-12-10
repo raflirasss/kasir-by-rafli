@@ -1,0 +1,33 @@
+{
+    "$schema": "https://openapi.vercel.sh/vercel.json",
+    "framework": null,
+    "regions": ["sin1"],
+    "installCommand": "npm ci",
+    "buildCommand": "npm run build",
+    "outputDirectory": "public",
+    "functions": {
+        "api/index.php": {
+            "runtime": "vercel-php@0.9.0",
+            "maxDuration": 30,
+            "excludeFiles": "{.git/**,node_modules/**,tests/**,docs/**,resources/js/**,resources/css/**,storage/**,test-results/**,playwright-report/**}"
+        }
+    },
+    "routes": [
+        { "src": "/index\\.php", "dest": "/api/index.php" },
+        { "src": "/\\.htaccess", "status": 404 },
+        {
+            "src": "/build/(.*)",
+            "headers": {
+                "Cache-Control": "public, max-age=31536000, immutable"
+            },
+            "continue": true
+        },
+        {
+            "src": "/sw\\.js",
+            "headers": { "Cache-Control": "no-cache" },
+            "continue": true
+        },
+        { "handle": "filesystem" },
+        { "src": "/(.*)", "dest": "/api/index.php" }
+    ]
+}

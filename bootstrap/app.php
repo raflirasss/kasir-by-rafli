@@ -21,6 +21,14 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->encryptCookies(except: ['appearance', 'sidebar_state']);
 
+        // On Vercel every request arrives through Vercel's proxy, which sets
+        // the client's address and https. Needed for secure URLs and for
+        // rate limits per client instead of per proxy. Read from the process
+        // environment (set by the platform), not from Laravel's config.
+        if (getenv('VERCEL') !== false) {
+            $middleware->trustProxies(at: '*');
+        }
+
         $middleware->alias([
             'tenant' => ResolveTenant::class,
         ]);

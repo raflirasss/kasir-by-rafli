@@ -7,14 +7,13 @@
 /public/storage
 /storage/*.key
 /storage/pail
-/resources/js/actions
-/resources/js/routes
-/resources/js/wayfinder
+# Wayfinder helpers are committed: the Vercel build has no PHP to generate them.
 /vendor
 .DS_Store
 .env
 .env.backup
 .env.production
+.env.supabase
 .phpactor.json
 .phpunit.result.cache
 Homestead.json

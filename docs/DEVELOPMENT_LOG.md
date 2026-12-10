@@ -6,6 +6,37 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Deployment on Vercel and Supabase
+
+### Decisions
+
+1. **Vercel Hobby + Supabase free** for the portfolio site
+   `kasir.rafliras.site` (owner's choice; non-commercial use).
+2. Laravel runs as one function through the community runtime
+   `vercel-php@0.9.0`, region Singapore next to the database.
+3. **No Reverb on Vercel**: WebSockets need a long-running server; the
+   existing polling fallback takes over (empty `VITE_REVERB_APP_KEY`).
+4. Writable paths moved to `/tmp` in `api/index.php`; proxies trusted only
+   when the platform sets `VERCEL`.
+5. **Wayfinder helpers committed**: the Vercel build image has no PHP to
+   generate them; the Vite plugin is skipped there.
+6. Supabase project `kasir-by-rafli` (ap-southeast-1) created through the
+   Supabase MCP; role `kasir_app` (no superuser, no BYPASSRLS) created
+   **without a password**: the owner sets it. Secrets (`APP_KEY`,
+   `DB_PASSWORD`, Google secret) are entered by the owner, never by the
+   assistant.
+7. The session pooler host was found by connecting with a deliberately
+   wrong password: the right cluster answers with an authentication error,
+   the wrong one with "tenant not found".
+
+### Verified
+
+- `VERCEL=1 npm run build` builds without PHP; `api/index.php` served by
+  PHP's built-in server renders pages, generates https URLs behind the
+  forwarded proto and writes only under `/tmp`.
+
+---
+
 ## 2026-12-10 — Google sign-in and Supabase preparation
 
 ### Decisions
