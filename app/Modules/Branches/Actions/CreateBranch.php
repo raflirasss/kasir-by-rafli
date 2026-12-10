@@ -17,7 +17,7 @@ final class CreateBranch
     ) {}
 
     /**
-     * @param  array{name: string, code: string, phone?: string|null, address?: string|null, city?: string|null, timezone?: string|null}  $data
+     * @param  array{name: string, code: string, phone?: string|null, address?: string|null, city?: string|null, timezone?: string|null, service_charge_bp?: int}  $data
      */
     public function handle(array $data, bool $main = false): Branch
     {

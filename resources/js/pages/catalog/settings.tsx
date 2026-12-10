@@ -2,6 +2,10 @@ import { Head, router, useForm } from '@inertiajs/react';
 import { Pencil, Percent, Plus, Tags, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { DiscountsCard } from '@/components/catalog/discounts-card';
+import type { Discount } from '@/components/catalog/discounts-card';
+import { ModifierGroupsCard } from '@/components/catalog/modifier-groups-card';
+import type { ModifierGroup } from '@/components/catalog/modifier-groups-card';
 import { CheckRow } from '@/components/check-row';
 import { ConfirmDialog } from '@/components/confirm-dialog';
 import { EmptyState } from '@/components/empty-state';
@@ -40,6 +44,8 @@ type TaxRate = {
 };
 
 type Props = {
+    modifierGroups: ModifierGroup[];
+    discounts: Discount[];
     categories: Category[];
     taxRates: TaxRate[];
     can: { manage: boolean };
@@ -259,7 +265,13 @@ function TaxDialog({
     );
 }
 
-export default function CatalogSettings({ categories, taxRates, can }: Props) {
+export default function CatalogSettings({
+    categories,
+    taxRates,
+    modifierGroups,
+    discounts,
+    can,
+}: Props) {
     const [editingCategory, setEditingCategory] = useState<
         Category | 'new' | null
     >(null);
@@ -293,12 +305,12 @@ export default function CatalogSettings({ categories, taxRates, can }: Props) {
 
     return (
         <>
-            <Head title="Kategori & pajak" />
+            <Head title="Pengaturan katalog" />
             <div className="grid gap-6 p-4 md:p-6 lg:grid-cols-2 lg:items-start">
                 <div className="lg:col-span-2">
                     <PageHeader
-                        title="Kategori & pajak"
-                        description="Pengaturan katalog yang dipakai semua cabang."
+                        title="Pengaturan katalog"
+                        description="Kategori, pajak, pilihan tambahan dan diskon yang dipakai semua cabang."
                     />
                 </div>
 
@@ -452,6 +464,12 @@ export default function CatalogSettings({ categories, taxRates, can }: Props) {
                         )}
                     </CardContent>
                 </Card>
+
+                <ModifierGroupsCard
+                    groups={modifierGroups}
+                    canManage={can.manage}
+                />
+                <DiscountsCard discounts={discounts} canManage={can.manage} />
             </div>
 
             {editingCategory && (
@@ -488,5 +506,5 @@ export default function CatalogSettings({ categories, taxRates, can }: Props) {
 }
 
 CatalogSettings.layout = {
-    breadcrumbs: [{ title: 'Kategori & pajak', href: settings() }],
+    breadcrumbs: [{ title: 'Pengaturan katalog', href: settings() }],
 };

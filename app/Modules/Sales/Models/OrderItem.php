@@ -3,8 +3,10 @@
 namespace App\Modules\Sales\Models;
 
 use App\Modules\Tenancy\Concerns\BelongsToTenant;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use LogicException;
 
 /**
@@ -30,6 +32,9 @@ use LogicException;
  * @property int $line_total
  * @property string|null $note
  * @property int $position
+ * @property int $modifiers_amount Per unit, included in unit_price.
+ * @property int $discount_amount Share of the order discount.
+ * @property-read Collection<int, OrderItemModifier> $modifiers
  */
 class OrderItem extends Model
 {
@@ -52,6 +57,8 @@ class OrderItem extends Model
             'tax_amount' => 'integer',
             'line_total' => 'integer',
             'position' => 'integer',
+            'modifiers_amount' => 'integer',
+            'discount_amount' => 'integer',
         ];
     }
 
@@ -59,6 +66,14 @@ class OrderItem extends Model
     {
         static::updating(fn () => throw new LogicException('Order lines are append-only.'));
         static::deleting(fn () => throw new LogicException('Order lines are append-only.'));
+    }
+
+    /**
+     * @return HasMany<OrderItemModifier, $this>
+     */
+    public function modifiers(): HasMany
+    {
+        return $this->hasMany(OrderItemModifier::class)->orderBy('created_at')->orderBy('id');
     }
 
     public function displayName(): string

@@ -28,6 +28,8 @@ type VariantRow = {
     barcode: string;
     price: number | null;
     cost: number | null;
+    /** Branch id → own price; missing or null follows the price above. */
+    branch_prices: Record<string, number | null>;
 };
 
 type Props = {
@@ -46,8 +48,12 @@ type Props = {
             barcode: string | null;
             price: number;
             cost: number | null;
+            branch_prices: { branch_id: string; price: number }[];
         }[];
+        modifier_group_ids: string[];
     } | null;
+    modifierGroups: { id: string; name: string; rule: string }[];
+    branches: { id: string; name: string }[];
     categories: { id: string; name: string }[];
     taxRates: { id: string; label: string }[];
 };
@@ -59,9 +65,16 @@ const emptyRow = (): VariantRow => ({
     barcode: '',
     price: null,
     cost: null,
+    branch_prices: {},
 });
 
-export default function ProductForm({ product, categories, taxRates }: Props) {
+export default function ProductForm({
+    product,
+    categories,
+    taxRates,
+    modifierGroups,
+    branches,
+}: Props) {
     const form = useForm({
         name: product?.name ?? '',
         description: product?.description ?? '',
@@ -69,6 +82,7 @@ export default function ProductForm({ product, categories, taxRates }: Props) {
         tax_rate_id: product?.tax_rate_id ?? '',
         is_active: product?.is_active ?? true,
         has_variants: product?.has_variants ?? false,
+        modifier_group_ids: product?.modifier_group_ids ?? [],
         variants: (product?.variants.map((variant) => ({
             id: variant.id,
             name: variant.name ?? '',
@@ -76,6 +90,9 @@ export default function ProductForm({ product, categories, taxRates }: Props) {
             barcode: variant.barcode ?? '',
             price: variant.price,
             cost: variant.cost,
+            branch_prices: Object.fromEntries(
+                variant.branch_prices.map((row) => [row.branch_id, row.price]),
+            ),
         })) ?? [emptyRow()]) as VariantRow[],
     });
 
@@ -108,7 +125,13 @@ export default function ProductForm({ product, categories, taxRates }: Props) {
             ...data,
             category_id: data.category_id || null,
             tax_rate_id: data.tax_rate_id || null,
-            variants: rows.map((row) => ({ ...row, price: row.price ?? 0 })),
+            variants: rows.map((row) => ({
+                ...row,
+                price: row.price ?? 0,
+                branch_prices: Object.entries(row.branch_prices)
+                    .filter(([, price]) => price !== null)
+                    .map(([branch_id, price]) => ({ branch_id, price })),
+            })),
         }));
 
         if (product) {
@@ -124,7 +147,7 @@ export default function ProductForm({ product, categories, taxRates }: Props) {
             <form onSubmit={submit} className="grid max-w-3xl gap-6 p-4 md:p-6">
                 <PageHeader
                     title={product ? `Ubah ${product.name}` : 'Tambah produk'}
-                    description="Harga berlaku untuk semua cabang. Perubahan harga tidak mengubah transaksi yang sudah terjadi."
+                    description="Perubahan harga tidak mengubah transaksi yang sudah terjadi."
                 />
 
                 <Card>
@@ -203,7 +226,7 @@ export default function ProductForm({ product, categories, taxRates }: Props) {
                                     href={settings()}
                                     className="underline decoration-2 underline-offset-4"
                                 >
-                                    Kategori & pajak
+                                    Pengaturan katalog
                                 </Link>
                                 .
                             </p>
@@ -369,6 +392,61 @@ export default function ProductForm({ product, categories, taxRates }: Props) {
                                         maxLength={64}
                                     />
                                 </Field>
+                                {branches.length > 1 && (
+                                    <details className="sm:col-span-2">
+                                        <summary className="cursor-pointer text-sm font-semibold">
+                                            Harga per cabang (
+                                            {
+                                                Object.values(
+                                                    row.branch_prices,
+                                                ).filter(
+                                                    (price) => price !== null,
+                                                ).length
+                                            }{' '}
+                                            diatur)
+                                        </summary>
+                                        <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                                            {branches.map((branch) => (
+                                                <Field
+                                                    key={branch.id}
+                                                    label={branch.name}
+                                                    htmlFor={`price-${position}-${branch.id}`}
+                                                    hint="Kosong = ikut harga jual"
+                                                >
+                                                    <MoneyInput
+                                                        id={`price-${position}-${branch.id}`}
+                                                        value={
+                                                            row.branch_prices[
+                                                                branch.id
+                                                            ] ?? null
+                                                        }
+                                                        onValueChange={(
+                                                            value,
+                                                        ) =>
+                                                            setRow(position, {
+                                                                branch_prices: {
+                                                                    ...row.branch_prices,
+                                                                    [branch.id]:
+                                                                        value,
+                                                                },
+                                                            })
+                                                        }
+                                                    />
+                                                </Field>
+                                            ))}
+                                        </div>
+                                        <InputError
+                                            message={
+                                                Object.entries(errors).find(
+                                                    ([key]) =>
+                                                        key.startsWith(
+                                                            `variants.${position}.branch_prices`,
+                                                        ),
+                                                )?.[1]
+                                            }
+                                        />
+                                    </details>
+                                )}
                             </div>
                         ))}
 
@@ -389,6 +467,63 @@ export default function ProductForm({ product, categories, taxRates }: Props) {
                             </Button>
                         )}
                         <InputError message={form.errors.variants} />
+                    </CardContent>
+                </Card>
+
+                <Card>
+                    <CardHeader>
+                        <CardTitle>Pilihan tambahan</CardTitle>
+                        <CardDescription>
+                            Grup yang ditawarkan kasir saat produk ini dipilih,
+                            mis. level gula atau extra shot. Grup dibuat di{' '}
+                            <Link
+                                href={settings()}
+                                className="underline decoration-2 underline-offset-4"
+                            >
+                                Pengaturan katalog
+                            </Link>
+                            .
+                        </CardDescription>
+                    </CardHeader>
+                    <CardContent className="grid gap-2">
+                        {modifierGroups.length === 0 ? (
+                            <p className="text-sm text-muted-foreground">
+                                Belum ada grup pilihan.
+                            </p>
+                        ) : (
+                            modifierGroups.map((group) => (
+                                <CheckRow
+                                    key={group.id}
+                                    checked={form.data.modifier_group_ids.includes(
+                                        group.id,
+                                    )}
+                                    onChange={(checked) =>
+                                        form.setData(
+                                            'modifier_group_ids',
+                                            checked
+                                                ? [
+                                                      ...form.data
+                                                          .modifier_group_ids,
+                                                      group.id,
+                                                  ]
+                                                : form.data.modifier_group_ids.filter(
+                                                      (id) => id !== group.id,
+                                                  ),
+                                        )
+                                    }
+                                    label={group.name}
+                                    description={group.rule}
+                                />
+                            ))
+                        )}
+                        <InputError
+                            message={
+                                errors.modifier_group_ids ??
+                                Object.entries(errors).find(([key]) =>
+                                    key.startsWith('modifier_group_ids.'),
+                                )?.[1]
+                            }
+                        />
                     </CardContent>
                 </Card>
 

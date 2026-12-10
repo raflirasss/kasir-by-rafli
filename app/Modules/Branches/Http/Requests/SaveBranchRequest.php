@@ -50,6 +50,7 @@ class SaveBranchRequest extends FormRequest
             'address' => ['nullable', 'string', 'max:500'],
             'city' => ['nullable', 'string', 'max:120'],
             'timezone' => ['nullable', 'timezone:all'],
+            'service_charge_bp' => ['nullable', 'integer', 'min:0', 'max:3000'],
         ];
 
         if ($branch instanceof Branch) {
@@ -75,7 +76,7 @@ class SaveBranchRequest extends FormRequest
      * Fields of a new branch. Updates pass validated() instead, because the
      * optional flags (is_active, is_main) only count when they were sent.
      *
-     * @return array{name: string, code: string, phone: string|null, address: string|null, city: string|null, timezone: string|null}
+     * @return array{name: string, code: string, phone: string|null, address: string|null, city: string|null, timezone: string|null, service_charge_bp: int}
      */
     public function payload(): array
     {
@@ -86,6 +87,7 @@ class SaveBranchRequest extends FormRequest
             'address' => $this->nullableString('address'),
             'city' => $this->nullableString('city'),
             'timezone' => $this->nullableString('timezone'),
+            'service_charge_bp' => $this->integer('service_charge_bp'),
         ];
     }
 }

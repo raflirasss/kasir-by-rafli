@@ -2,8 +2,10 @@ import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
     Banknote,
     CircleCheck,
+    ListRestart,
     Minus,
     PackageSearch,
+    PauseCircle,
     Plus,
     Printer,
     Search,
@@ -17,6 +19,8 @@ import type { FormEvent } from 'react';
 import { EmptyState } from '@/components/empty-state';
 import { Field } from '@/components/form-field';
 import { MoneyInput } from '@/components/money-input';
+import { HeldCartsDialog, HoldDialog } from '@/components/pos/held-carts';
+import type { HeldCart, HeldItem } from '@/components/pos/held-carts';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,7 +41,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { firstError } from '@/lib/errors';
-import { formatRupiah, lineTotals, quickCash, uuid } from '@/lib/money';
+import {
+    formatNumber,
+    formatRupiah,
+    quickCash,
+    quote,
+    uuid,
+} from '@/lib/money';
+import type { DiscountRule } from '@/lib/money';
 import { cn } from '@/lib/utils';
 import { pos } from '@/routes';
 import { receipt } from '@/routes/orders';
@@ -58,7 +69,21 @@ type Product = {
     category_id: string | null;
     tax: { name: string; rate_bp: number; inclusive: boolean } | null;
     variants: Variant[];
+    modifier_groups: ModifierGroup[];
 };
+
+type ModifierOption = { id: string; name: string; price_delta: number };
+
+type ModifierGroup = {
+    id: string;
+    name: string;
+    min: number;
+    max: number;
+    rule: string;
+    options: ModifierOption[];
+};
+
+type Discount = DiscountRule & { id: string; label: string };
 
 type Shift = {
     id: string;
@@ -69,13 +94,22 @@ type Shift = {
 };
 
 type Props = {
-    branch: { id: string; name: string } | null;
+    branch: { id: string; name: string; service_charge_bp: number } | null;
     shift: Shift | null;
+    discounts: Discount[];
     categories: { id: string; name: string }[];
     products: Product[];
+    held: HeldCart[];
 };
 
-type Line = { key: string; variantId: string; quantity: number; note: string };
+type Line = {
+    key: string;
+    variantId: string;
+    /** Sorted, so equal choices compare equal. */
+    modifierIds: string[];
+    quantity: number;
+    note: string;
+};
 
 type Sale = {
     id: string;
@@ -104,7 +138,15 @@ function useCart(branchId: string) {
             const saved = sessionStorage.getItem(storageKey(branchId));
 
             if (saved) {
-                return JSON.parse(saved) as Stored;
+                const stored = JSON.parse(saved) as Stored;
+
+                return {
+                    ...stored,
+                    lines: stored.lines.map((line) => ({
+                        ...line,
+                        modifierIds: line.modifierIds ?? [],
+                    })),
+                };
             }
         } catch {
             // Ignore unreadable storage.
@@ -117,10 +159,16 @@ function useCart(branchId: string) {
         sessionStorage.setItem(storageKey(branchId), JSON.stringify(state));
     }, [branchId, state]);
 
-    const add = useCallback((variantId: string) => {
+    const add = useCallback((variantId: string, modifierIds: string[] = []) => {
+        const sorted = [...modifierIds].sort();
+        const key = sorted.join(',');
+
         setState((current) => {
             const existing = current.lines.find(
-                (line) => line.variantId === variantId && line.note === '',
+                (line) =>
+                    line.variantId === variantId &&
+                    line.note === '' &&
+                    line.modifierIds.join(',') === key,
             );
 
             if (existing) {
@@ -144,7 +192,13 @@ function useCart(branchId: string) {
                 ...current,
                 lines: [
                     ...current.lines,
-                    { key: uuid(), variantId, quantity: 1, note: '' },
+                    {
+                        key: uuid(),
+                        variantId,
+                        modifierIds: sorted,
+                        quantity: 1,
+                        note: '',
+                    },
                 ],
             };
         });
@@ -165,7 +219,21 @@ function useCart(branchId: string) {
         setState({ lines: [], clientUuid: uuid() });
     }, []);
 
-    return { ...state, add, change, reset };
+    /** Replace the cart with resumed items; a new cart gets a new checkout id. */
+    const load = useCallback((items: HeldItem[]) => {
+        setState({
+            lines: items.map((item) => ({
+                key: uuid(),
+                variantId: item.variant_id,
+                modifierIds: [...(item.modifier_option_ids ?? [])].sort(),
+                quantity: item.quantity,
+                note: item.note ?? '',
+            })),
+            clientUuid: uuid(),
+        });
+    }, []);
+
+    return { ...state, add, change, reset, load };
 }
 
 function OpenShiftCard({ branch }: { branch: { name: string } }) {
@@ -216,39 +284,168 @@ function OpenShiftCard({ branch }: { branch: { name: string } }) {
     );
 }
 
-function VariantPicker({
+/**
+ * Variant and modifier choice. A product with variants but no modifiers is
+ * added as soon as a variant is tapped.
+ */
+function ProductPicker({
     product,
+    initialVariantId,
     onPick,
     onClose,
 }: {
     product: Product;
-    onPick: (variant: Variant) => void;
+    initialVariantId?: string;
+    onPick: (variantId: string, modifierIds: string[]) => void;
     onClose: () => void;
 }) {
+    const groups = product.modifier_groups;
+    const [variantId, setVariantId] = useState<string | null>(
+        initialVariantId ??
+            (product.variants.length === 1 ? product.variants[0].id : null),
+    );
+    const [chosen, setChosen] = useState<Record<string, string[]>>({});
+
+    const toggle = (group: ModifierGroup, optionId: string) =>
+        setChosen((current) => {
+            const picked = current[group.id] ?? [];
+
+            if (picked.includes(optionId)) {
+                return {
+                    ...current,
+                    [group.id]: picked.filter((id) => id !== optionId),
+                };
+            }
+
+            if (group.max === 1) {
+                return { ...current, [group.id]: [optionId] };
+            }
+
+            return picked.length >= group.max
+                ? current
+                : { ...current, [group.id]: [...picked, optionId] };
+        });
+
+    const variant = product.variants.find((item) => item.id === variantId);
+    const extra = groups
+        .flatMap((group) =>
+            group.options.filter((option) =>
+                chosen[group.id]?.includes(option.id),
+            ),
+        )
+        .reduce((sum, option) => sum + option.price_delta, 0);
+    const valid =
+        variant !== undefined &&
+        groups.every((group) => (chosen[group.id]?.length ?? 0) >= group.min);
+
+    const confirm = () => {
+        if (variant && valid) {
+            onPick(
+                variant.id,
+                groups.flatMap((group) => chosen[group.id] ?? []),
+            );
+        }
+    };
+
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
-            <DialogContent className="sm:max-w-md">
+            <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-md">
                 <DialogHeader>
                     <DialogTitle>{product.name}</DialogTitle>
-                    <DialogDescription>Pilih varian.</DialogDescription>
+                    <DialogDescription>
+                        {groups.length > 0
+                            ? 'Pilih varian dan tambahan.'
+                            : 'Pilih varian.'}
+                    </DialogDescription>
                 </DialogHeader>
-                <div className="grid gap-2">
-                    {product.variants.map((variant, index) => (
-                        <Button
-                            key={variant.id}
-                            variant="outline"
-                            size="lg"
-                            className="justify-between"
-                            autoFocus={index === 0}
-                            onClick={() => onPick(variant)}
-                        >
-                            <span>{variant.name}</span>
-                            <span className="num">
-                                {formatRupiah(variant.price)}
+
+                {product.variants.length > 1 && (
+                    <div className="grid gap-2">
+                        {groups.length > 0 && (
+                            <p className="text-sm font-semibold">Varian</p>
+                        )}
+                        {product.variants.map((item, index) => (
+                            <Button
+                                key={item.id}
+                                type="button"
+                                variant={
+                                    item.id === variantId
+                                        ? 'default'
+                                        : 'outline'
+                                }
+                                size="lg"
+                                className="justify-between"
+                                aria-pressed={item.id === variantId}
+                                autoFocus={index === 0}
+                                onClick={() =>
+                                    groups.length === 0
+                                        ? onPick(item.id, [])
+                                        : setVariantId(item.id)
+                                }
+                            >
+                                <span>{item.name}</span>
+                                <span className="num">
+                                    {formatRupiah(item.price)}
+                                </span>
+                            </Button>
+                        ))}
+                    </div>
+                )}
+
+                {groups.map((group) => (
+                    <div key={group.id} className="grid gap-2">
+                        <p className="flex items-baseline justify-between gap-2 text-sm font-semibold">
+                            <span>{group.name}</span>
+                            <span className="font-normal text-muted-foreground">
+                                {group.rule}
                             </span>
+                        </p>
+                        <div className="grid grid-cols-2 gap-2">
+                            {group.options.map((option) => {
+                                const on =
+                                    chosen[group.id]?.includes(option.id) ??
+                                    false;
+
+                                return (
+                                    <Button
+                                        key={option.id}
+                                        type="button"
+                                        variant={on ? 'default' : 'outline'}
+                                        aria-pressed={on}
+                                        className="h-auto min-h-11 justify-between py-2 text-left whitespace-normal"
+                                        onClick={() => toggle(group, option.id)}
+                                    >
+                                        <span>{option.name}</span>
+                                        {option.price_delta > 0 && (
+                                            <span className="num text-xs">
+                                                +
+                                                {formatNumber(
+                                                    option.price_delta,
+                                                )}
+                                            </span>
+                                        )}
+                                    </Button>
+                                );
+                            })}
+                        </div>
+                    </div>
+                ))}
+
+                {groups.length > 0 && (
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            size="lg"
+                            className="w-full"
+                            disabled={!valid}
+                            onClick={confirm}
+                        >
+                            {variant
+                                ? `Tambah · ${formatRupiah(variant.price + extra)}`
+                                : 'Pilih varian'}
                         </Button>
-                    ))}
-                </div>
+                    </DialogFooter>
+                )}
             </DialogContent>
         </Dialog>
     );
@@ -429,21 +626,31 @@ function Register({
     shift,
     categories,
     products,
+    held,
+    discounts,
 }: {
-    branch: { id: string; name: string };
+    branch: { id: string; name: string; service_charge_bp: number };
     shift: Shift;
     categories: Props['categories'];
     products: Product[];
+    held: HeldCart[];
+    discounts: Discount[];
 }) {
     const cart = useCart(branch.id);
     const [query, setQuery] = useState('');
     const [category, setCategory] = useState<string | null>(null);
-    const [picking, setPicking] = useState<Product | null>(null);
+    const [picking, setPicking] = useState<{
+        product: Product;
+        variantId?: string;
+    } | null>(null);
+    const [discountId, setDiscountId] = useState<string | null>(null);
     const [paying, setPaying] = useState(false);
     const [processing, setProcessing] = useState(false);
     const [error, setError] = useState<string>();
     const [sale, setSale] = useState<Sale | null>(null);
     const [noteFor, setNoteFor] = useState<string | null>(null);
+    const [holding, setHolding] = useState(false);
+    const [showHeld, setShowHeld] = useState(false);
     const searchRef = useRef<HTMLInputElement>(null);
 
     const variants = useMemo(() => {
@@ -452,6 +659,20 @@ function Register({
         for (const product of products) {
             for (const variant of product.variants) {
                 map.set(variant.id, { product, variant });
+            }
+        }
+
+        return map;
+    }, [products]);
+
+    const options = useMemo(() => {
+        const map = new Map<string, ModifierOption>();
+
+        for (const product of products) {
+            for (const group of product.modifier_groups) {
+                for (const option of group.options) {
+                    map.set(option.id, option);
+                }
             }
         }
 
@@ -474,40 +695,58 @@ function Register({
         );
     }, [products, query, category]);
 
-    // Lines whose product disappeared (archived since the cart was saved)
-    // stay visible so the cashier can remove them; the server refuses them.
+    // Lines whose product or modifier disappeared (archived since the cart was
+    // saved) stay visible so the cashier can remove them; the server refuses
+    // them.
     const lines = cart.lines.map((line) => {
         const entry = variants.get(line.variantId);
-        const totals = entry
-            ? lineTotals(
-                  entry.variant.price,
-                  line.quantity,
-                  entry.product.tax?.rate_bp ?? 0,
-                  entry.product.tax?.inclusive ?? false,
-              )
-            : null;
+        const modifiers = line.modifierIds
+            .map((id) => options.get(id))
+            .filter((option) => option !== undefined);
+        const available =
+            entry !== undefined && modifiers.length === line.modifierIds.length;
+        const unit = entry
+            ? entry.variant.price +
+              modifiers.reduce((sum, option) => sum + option.price_delta, 0)
+            : 0;
 
-        return { line, entry, totals };
+        return {
+            line,
+            entry: available ? entry : undefined,
+            modifiers,
+            totals: available ? { subtotal: unit * line.quantity } : null,
+        };
     });
 
-    const subtotal = lines.reduce(
-        (sum, { totals }) => sum + (totals?.subtotal ?? 0),
-        0,
+    const discount = discounts.find((item) => item.id === discountId) ?? null;
+    const totals = quote(
+        lines.map(({ entry, totals: line }) => ({
+            amount: line?.subtotal ?? 0,
+            rateBp: entry?.product.tax?.rate_bp ?? 0,
+            inclusive: entry?.product.tax?.inclusive ?? false,
+        })),
+        discount,
+        branch.service_charge_bp,
     );
-    const tax = lines.reduce((sum, { totals }) => sum + (totals?.tax ?? 0), 0);
-    const total = lines.reduce(
-        (sum, { totals }) => sum + (totals?.total ?? 0),
-        0,
-    );
+    const { subtotal, tax, total } = totals;
+    const discountBelowMinimum =
+        discount !== null && subtotal > 0 && totals.discount === 0;
     const hasMissing = lines.some(({ entry }) => !entry);
     const itemCount = cart.lines.reduce((sum, line) => sum + line.quantity, 0);
-    const canPay = cart.lines.length > 0 && !hasMissing && total > 0;
+    const canPay =
+        cart.lines.length > 0 &&
+        !hasMissing &&
+        total > 0 &&
+        !discountBelowMinimum;
 
-    const pick = (product: Product) => {
-        if (product.variants.length === 1) {
-            cart.add(product.variants[0].id);
+    const pick = (product: Product, variantId?: string) => {
+        if (
+            product.modifier_groups.length === 0 &&
+            (variantId || product.variants.length === 1)
+        ) {
+            cart.add(variantId ?? product.variants[0].id);
         } else {
-            setPicking(product);
+            setPicking({ product, variantId });
         }
     };
 
@@ -521,12 +760,12 @@ function Register({
             return;
         }
 
-        for (const { variant } of variants.values()) {
+        for (const { product, variant } of variants.values()) {
             if (
                 variant.barcode?.toLowerCase() === code ||
                 variant.sku?.toLowerCase() === code
             ) {
-                cart.add(variant.id);
+                pick(product, variant.id);
                 setQuery('');
 
                 return;
@@ -571,8 +810,17 @@ function Register({
             if (done) {
                 setSale(done);
             }
+
+            const resumed = (event as CustomEvent).detail?.flash?.resumed as
+                | { label: string | null; items: HeldItem[] }
+                | undefined;
+
+            if (resumed) {
+                cart.load(resumed.items);
+                setError(undefined);
+            }
         });
-    }, []);
+    }, [cart.load]);
 
     const pay = (tendered: number) => {
         router.post(
@@ -583,7 +831,9 @@ function Register({
                     variant_id: line.variantId,
                     quantity: line.quantity,
                     note: line.note || null,
+                    modifier_option_ids: line.modifierIds,
                 })),
+                discount_id: discountId,
                 tendered,
                 expected_total: total,
             },
@@ -597,6 +847,7 @@ function Register({
                 onFinish: () => setProcessing(false),
                 onSuccess: () => {
                     setPaying(false);
+                    setDiscountId(null);
                     cart.reset();
                 },
                 onError: (errors) => setError(firstError(errors)),
@@ -617,12 +868,23 @@ function Register({
                             transaksi
                         </p>
                     </div>
-                    <Button asChild variant="outline" size="sm">
-                        <Link href={showShift(shift.id)}>
-                            <Wallet />
-                            Kas & tutup shift
-                        </Link>
-                    </Button>
+                    <div className="flex flex-wrap gap-2">
+                        <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setShowHeld(true)}
+                        >
+                            <ListRestart />
+                            Ditahan ({held.length})
+                        </Button>
+                        <Button asChild variant="outline" size="sm">
+                            <Link href={showShift(shift.id)}>
+                                <Wallet />
+                                Kas & tutup shift
+                            </Link>
+                        </Button>
+                    </div>
                 </div>
 
                 <form onSubmit={submitSearch} className="relative">
@@ -718,14 +980,26 @@ function Register({
                             Keranjang
                         </h2>
                         {cart.lines.length > 0 && (
-                            <Button
-                                type="button"
-                                variant="ghost"
-                                size="sm"
-                                onClick={cart.reset}
-                            >
-                                Kosongkan
-                            </Button>
+                            <div className="flex gap-1">
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={hasMissing}
+                                    onClick={() => setHolding(true)}
+                                >
+                                    <PauseCircle />
+                                    Tahan
+                                </Button>
+                                <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    onClick={cart.reset}
+                                >
+                                    Kosongkan
+                                </Button>
+                            </div>
                         )}
                     </div>
 
@@ -735,117 +1009,142 @@ function Register({
                         </p>
                     ) : (
                         <ul className="max-h-[50vh] divide-y-2 divide-foreground/15 overflow-y-auto">
-                            {lines.map(({ line, entry, totals }) => (
-                                <li
-                                    key={line.key}
-                                    className="grid gap-2 px-4 py-3"
-                                >
-                                    <div className="flex items-start justify-between gap-3">
-                                        <div className="min-w-0">
-                                            <p className="font-semibold">
-                                                {entry
-                                                    ? entry.product.name
-                                                    : 'Produk tidak tersedia'}
+                            {lines.map(
+                                ({
+                                    line,
+                                    entry,
+                                    modifiers,
+                                    totals: priced,
+                                }) => (
+                                    <li
+                                        key={line.key}
+                                        className="grid gap-2 px-4 py-3"
+                                    >
+                                        <div className="flex items-start justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <p className="font-semibold">
+                                                    {entry
+                                                        ? entry.product.name
+                                                        : 'Produk tidak tersedia'}
+                                                </p>
+                                                {entry?.variant.name && (
+                                                    <p className="text-sm text-muted-foreground">
+                                                        {entry.variant.name}
+                                                    </p>
+                                                )}
+                                                {modifiers.length > 0 && (
+                                                    <p className="text-sm text-muted-foreground">
+                                                        {modifiers
+                                                            .map(
+                                                                (option) =>
+                                                                    option.name,
+                                                            )
+                                                            .join(', ')}
+                                                    </p>
+                                                )}
+                                                {line.note && (
+                                                    <p className="text-sm italic">
+                                                        “{line.note}”
+                                                    </p>
+                                                )}
+                                            </div>
+                                            <p className="num shrink-0 font-semibold">
+                                                {priced
+                                                    ? formatRupiah(
+                                                          priced.subtotal,
+                                                      )
+                                                    : '—'}
                                             </p>
-                                            {entry?.variant.name && (
-                                                <p className="text-sm text-muted-foreground">
-                                                    {entry.variant.name}
-                                                </p>
-                                            )}
-                                            {line.note && (
-                                                <p className="text-sm italic">
-                                                    “{line.note}”
-                                                </p>
-                                            )}
                                         </div>
-                                        <p className="num shrink-0 font-semibold">
-                                            {totals
-                                                ? formatRupiah(totals.subtotal)
-                                                : '—'}
-                                        </p>
-                                    </div>
-                                    {noteFor === line.key && (
-                                        <Input
-                                            autoFocus
-                                            maxLength={200}
-                                            value={line.note}
-                                            placeholder="Catatan, mis. tanpa gula"
-                                            onChange={(event) =>
-                                                cart.change(line.key, {
-                                                    note: event.target.value,
-                                                })
-                                            }
-                                            onBlur={() => setNoteFor(null)}
-                                            onKeyDown={(event) =>
-                                                event.key === 'Enter' &&
-                                                setNoteFor(null)
-                                            }
-                                        />
-                                    )}
-                                    <div className="flex items-center gap-2">
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="icon"
-                                            className="size-9"
-                                            aria-label="Kurangi"
-                                            onClick={() =>
-                                                cart.change(line.key, {
-                                                    quantity: line.quantity - 1,
-                                                })
-                                            }
-                                        >
-                                            <Minus />
-                                        </Button>
-                                        <span className="num w-10 text-center font-display text-lg font-bold">
-                                            {line.quantity}
-                                        </span>
-                                        <Button
-                                            type="button"
-                                            variant="outline"
-                                            size="icon"
-                                            className="size-9"
-                                            aria-label="Tambah"
-                                            disabled={
-                                                !entry ||
-                                                line.quantity >= MAX_QUANTITY
-                                            }
-                                            onClick={() =>
-                                                cart.change(line.key, {
-                                                    quantity: line.quantity + 1,
-                                                })
-                                            }
-                                        >
-                                            <Plus />
-                                        </Button>
-                                        <span className="flex-1" />
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            className="size-9"
-                                            aria-label="Catatan"
-                                            onClick={() => setNoteFor(line.key)}
-                                        >
-                                            <StickyNote />
-                                        </Button>
-                                        <Button
-                                            type="button"
-                                            variant="ghost"
-                                            size="icon"
-                                            className="size-9"
-                                            aria-label="Hapus"
-                                            onClick={() =>
-                                                cart.change(line.key, {
-                                                    quantity: 0,
-                                                })
-                                            }
-                                        >
-                                            <Trash2 />
-                                        </Button>
-                                    </div>
-                                </li>
-                            ))}
+                                        {noteFor === line.key && (
+                                            <Input
+                                                autoFocus
+                                                maxLength={200}
+                                                value={line.note}
+                                                placeholder="Catatan, mis. tanpa gula"
+                                                onChange={(event) =>
+                                                    cart.change(line.key, {
+                                                        note: event.target
+                                                            .value,
+                                                    })
+                                                }
+                                                onBlur={() => setNoteFor(null)}
+                                                onKeyDown={(event) =>
+                                                    event.key === 'Enter' &&
+                                                    setNoteFor(null)
+                                                }
+                                            />
+                                        )}
+                                        <div className="flex items-center gap-2">
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="icon"
+                                                className="size-9"
+                                                aria-label="Kurangi"
+                                                onClick={() =>
+                                                    cart.change(line.key, {
+                                                        quantity:
+                                                            line.quantity - 1,
+                                                    })
+                                                }
+                                            >
+                                                <Minus />
+                                            </Button>
+                                            <span className="num w-10 text-center font-display text-lg font-bold">
+                                                {line.quantity}
+                                            </span>
+                                            <Button
+                                                type="button"
+                                                variant="outline"
+                                                size="icon"
+                                                className="size-9"
+                                                aria-label="Tambah"
+                                                disabled={
+                                                    !entry ||
+                                                    line.quantity >=
+                                                        MAX_QUANTITY
+                                                }
+                                                onClick={() =>
+                                                    cart.change(line.key, {
+                                                        quantity:
+                                                            line.quantity + 1,
+                                                    })
+                                                }
+                                            >
+                                                <Plus />
+                                            </Button>
+                                            <span className="flex-1" />
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                className="size-9"
+                                                aria-label="Catatan"
+                                                onClick={() =>
+                                                    setNoteFor(line.key)
+                                                }
+                                            >
+                                                <StickyNote />
+                                            </Button>
+                                            <Button
+                                                type="button"
+                                                variant="ghost"
+                                                size="icon"
+                                                className="size-9"
+                                                aria-label="Hapus"
+                                                onClick={() =>
+                                                    cart.change(line.key, {
+                                                        quantity: 0,
+                                                    })
+                                                }
+                                            >
+                                                <Trash2 />
+                                            </Button>
+                                        </div>
+                                    </li>
+                                ),
+                            )}
                         </ul>
                     )}
 
@@ -856,6 +1155,50 @@ function Register({
                                 {formatRupiah(subtotal)}
                             </span>
                         </div>
+                        {discounts.length > 0 && (
+                            <label className="flex items-center justify-between gap-2">
+                                <span>Diskon</span>
+                                <select
+                                    aria-label="Diskon"
+                                    value={discountId ?? ''}
+                                    onChange={(event) =>
+                                        setDiscountId(
+                                            event.target.value || null,
+                                        )
+                                    }
+                                    className="h-8 max-w-[60%] rounded-md border-2 border-foreground bg-card px-2 text-sm"
+                                >
+                                    <option value="">Tanpa diskon</option>
+                                    {discounts.map((item) => (
+                                        <option key={item.id} value={item.id}>
+                                            {item.label}
+                                        </option>
+                                    ))}
+                                </select>
+                            </label>
+                        )}
+                        {totals.discount > 0 && (
+                            <div className="flex justify-between">
+                                <span>Potongan</span>
+                                <span className="num">
+                                    −{formatRupiah(totals.discount)}
+                                </span>
+                            </div>
+                        )}
+                        {discountBelowMinimum && discount && (
+                            <p className="text-xs text-muted-foreground">
+                                {discount.label} berlaku untuk belanja minimal{' '}
+                                {formatRupiah(discount.min_subtotal)}.
+                            </p>
+                        )}
+                        {totals.serviceCharge > 0 && (
+                            <div className="flex justify-between">
+                                <span>Service charge</span>
+                                <span className="num">
+                                    {formatRupiah(totals.serviceCharge)}
+                                </span>
+                            </div>
+                        )}
                         <div className="flex justify-between">
                             <span>Pajak</span>
                             <span className="num">{formatRupiah(tax)}</span>
@@ -905,11 +1248,12 @@ function Register({
             </aside>
 
             {picking && (
-                <VariantPicker
-                    product={picking}
+                <ProductPicker
+                    product={picking.product}
+                    initialVariantId={picking.variantId}
                     onClose={() => setPicking(null)}
-                    onPick={(variant) => {
-                        cart.add(variant.id);
+                    onPick={(variantId, modifierIds) => {
+                        cart.add(variantId, modifierIds);
                         setPicking(null);
                     }}
                 />
@@ -922,6 +1266,31 @@ function Register({
                     error={error}
                     onPay={pay}
                     onClose={() => setPaying(false)}
+                />
+            )}
+
+            {holding && (
+                <HoldDialog
+                    items={cart.lines.map((line) => ({
+                        variant_id: line.variantId,
+                        quantity: line.quantity,
+                        note: line.note || null,
+                        modifier_option_ids: line.modifierIds,
+                    }))}
+                    onClose={() => setHolding(false)}
+                    onHeld={() => {
+                        setHolding(false);
+                        cart.reset();
+                        searchRef.current?.focus();
+                    }}
+                />
+            )}
+
+            {showHeld && (
+                <HeldCartsDialog
+                    carts={held}
+                    cartIsEmpty={cart.lines.length === 0}
+                    onClose={() => setShowHeld(false)}
                 />
             )}
 
@@ -943,6 +1312,8 @@ export default function PosIndex({
     shift,
     categories,
     products,
+    held,
+    discounts,
 }: Props) {
     return (
         <>
@@ -966,6 +1337,8 @@ export default function PosIndex({
                     shift={shift}
                     categories={categories}
                     products={products}
+                    held={held}
+                    discounts={discounts}
                 />
             )}
         </>

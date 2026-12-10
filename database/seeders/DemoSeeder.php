@@ -7,6 +7,8 @@ use App\Modules\Access\Models\Role;
 use App\Modules\Branches\Actions\CreateBranch;
 use App\Modules\Catalog\Actions\SaveProduct;
 use App\Modules\Catalog\Models\Category;
+use App\Modules\Catalog\Models\Discount;
+use App\Modules\Catalog\Models\ModifierGroup;
 use App\Modules\Catalog\Models\TaxRate;
 use App\Modules\Onboarding\Actions\RegisterBusiness;
 use App\Modules\Tenancy\Models\TenantUser;
@@ -110,10 +112,26 @@ class DemoSeeder extends Seeder
             ['Pisang Goreng', 'Makanan', [[null, 15000]]],
         ];
 
+        $sugar = ModifierGroup::create(['name' => 'Gula', 'min_select' => 1, 'max_select' => 1, 'sort_order' => 0]);
+        foreach (['Normal', 'Sedikit', 'Tanpa gula'] as $position => $option) {
+            $sugar->options()->create(['name' => $option, 'price_delta' => 0, 'sort_order' => $position]);
+        }
+
+        $extras = ModifierGroup::create(['name' => 'Tambahan', 'min_select' => 0, 'max_select' => 2, 'sort_order' => 1]);
+        $extras->options()->create(['name' => 'Extra shot', 'price_delta' => 5000, 'sort_order' => 0]);
+        $extras->options()->create(['name' => 'Oat milk', 'price_delta' => 7000, 'sort_order' => 1]);
+
+        // Only these get choices, so the other drinks stay one tap at the till.
+        $withModifiers = ['Es Kopi Aren' => [$sugar->id, $extras->id], 'Cappuccino' => [$extras->id]];
+
+        Discount::create(['name' => 'Member', 'type' => Discount::PERCENT, 'value' => 1000, 'min_subtotal' => 0, 'is_active' => true]);
+        Discount::create(['name' => 'Potongan', 'type' => Discount::FIXED, 'value' => 5000, 'min_subtotal' => 50000, 'is_active' => true]);
+
         $save = app(SaveProduct::class);
 
         foreach ($menu as $index => [$name, $category, $variants]) {
             $save->handle([
+                'modifier_group_ids' => $withModifiers[$name] ?? [],
                 'name' => $name,
                 'category_id' => $categories[$category],
                 'tax_rate_id' => $pb1->id,

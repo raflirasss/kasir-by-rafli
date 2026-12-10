@@ -114,7 +114,7 @@ export default function ProductsIndex({
                     <Button asChild variant="outline">
                         <Link href={settings()}>
                             <Settings2 />
-                            Kategori & pajak
+                            Pengaturan katalog
                         </Link>
                     </Button>
                     {can.manage && (

@@ -107,3 +107,68 @@ test('cash sale from open shift to void and reconciliation', async ({
     ).toBeVisible();
     await expect(page.getByText('Pelanggan batal pesan')).toBeVisible();
 });
+
+test('modifiers, hold and resume, and a discount at the till', async ({
+    page,
+}) => {
+    // The owner sells at the main branch (Pusat).
+    await signIn(page, 'demo@kasir.test');
+    await page.goto('/pos');
+    await page.getByLabel('Modal awal di laci').fill('100000');
+    await page.getByRole('button', { name: 'Mulai shift' }).click();
+
+    // Es Kopi Aren 24.000 needs a sugar level; extra shot +5.000.
+    await page.getByRole('button', { name: /Es Kopi Aren/ }).click();
+    const picker = page.getByRole('dialog');
+    await expect(
+        picker.getByRole('button', { name: 'Tambah · Rp 24.000' }),
+    ).toBeDisabled();
+    await picker.getByRole('button', { name: 'Sedikit' }).click();
+    await picker.getByRole('button', { name: /Extra shot/ }).click();
+    await picker.getByRole('button', { name: 'Tambah · Rp 29.000' }).click();
+
+    const cart = page.locator('aside');
+    await expect(cart.getByText('Sedikit, Extra shot')).toBeVisible();
+
+    // Put it aside for table 3, then take it back.
+    await cart.getByRole('button', { name: 'Tahan' }).click();
+    const hold = page.getByRole('dialog');
+    await hold.getByLabel('Nama (opsional)').fill('Meja 3');
+    await hold.getByRole('button', { name: 'Tahan' }).click();
+    await expect(
+        cart.getByText('Ketuk produk untuk menambahkannya.'),
+    ).toBeVisible();
+
+    await page.getByRole('button', { name: 'Ditahan (1)' }).click();
+    const held = page.getByRole('dialog');
+    await expect(held.getByText('Meja 3')).toBeVisible();
+    await held.getByRole('button', { name: 'Lanjutkan' }).click();
+    await expect(cart.getByText('Sedikit, Extra shot')).toBeVisible();
+    await expect(
+        page.getByRole('button', { name: 'Ditahan (0)' }),
+    ).toBeVisible();
+
+    // Member 10%: 29.000 − 2.900 = 26.100, PB1 10% = 2.610, total 28.710.
+    await cart.getByLabel('Diskon').selectOption({ label: 'Member 10%' });
+    await expect(cart.getByText('−Rp 2.900')).toBeVisible();
+    await expect(cart.getByText('Rp 28.710')).toBeVisible();
+
+    await page.keyboard.press('F2');
+    const pay = page.getByRole('dialog');
+    await pay.getByLabel('Uang diterima').fill('30000');
+    await pay.getByRole('button', { name: 'Terima pembayaran' }).click();
+
+    const done = page.getByRole('dialog');
+    await expect(done.getByText('Transaksi berhasil')).toBeVisible();
+    await expect(done.getByText('Rp 1.290')).toBeVisible();
+    const number =
+        (await done.getByText(/^PUSAT-\d{6}-0001/).textContent())?.trim() ?? '';
+    await done.getByRole('button', { name: 'Transaksi baru' }).click();
+
+    // The order keeps the discount and the modifiers.
+    await page.goto('/orders');
+    await page.getByRole('link', { name: number }).click();
+    await expect(page.getByText('Sedikit, Extra shot')).toBeVisible();
+    await expect(page.getByText('Diskon Member')).toBeVisible();
+    await expect(page.getByText('Rp 28.710').first()).toBeVisible();
+});

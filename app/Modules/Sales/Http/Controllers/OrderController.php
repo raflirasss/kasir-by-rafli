@@ -7,6 +7,7 @@ use App\Modules\Branches\Support\BranchAccess;
 use App\Modules\Sales\Actions\VoidOrder;
 use App\Modules\Sales\Models\Order;
 use App\Modules\Sales\Models\OrderItem;
+use App\Modules\Sales\Models\OrderItemModifier;
 use App\Modules\Sales\Models\Payment;
 use App\Modules\Sales\Support\BranchScope;
 use App\Modules\Sales\Support\LocalTime;
@@ -134,7 +135,7 @@ class OrderController extends Controller
      */
     private function present(Order $order, LocalTime $time): array
     {
-        $order->load(['branch', 'cashier:id,name', 'voidedBy:id,name', 'items', 'payments', 'cashSession']);
+        $order->load(['branch', 'cashier:id,name', 'voidedBy:id,name', 'items.modifiers', 'payments', 'cashSession']);
 
         return [
             'id' => $order->id,
@@ -146,6 +147,10 @@ class OrderController extends Controller
             'payment_status' => $order->payment_status,
             'subtotal' => $order->subtotal,
             'tax_total' => $order->tax_total,
+            'discount_total' => $order->discount_total,
+            'discount_name' => $order->discount_name,
+            'service_charge_total' => $order->service_charge_total,
+            'service_charge_bp' => $order->service_charge_bp,
             'grand_total' => $order->grand_total,
             'paid_total' => $order->paid_total,
             'change_amount' => $order->change_amount,
@@ -165,6 +170,10 @@ class OrderController extends Controller
                 'tax_amount' => $item->tax_amount,
                 'line_total' => $item->line_total,
                 'note' => $item->note,
+                'modifiers' => $item->modifiers->map(fn (OrderItemModifier $modifier): array => [
+                    'name' => $modifier->option_name,
+                    'price_delta' => $modifier->price_delta,
+                ])->all(),
             ])->all(),
             'payments' => $order->payments->map(fn (Payment $payment): array => [
                 'id' => $payment->id,

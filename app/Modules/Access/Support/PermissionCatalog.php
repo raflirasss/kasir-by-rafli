@@ -92,6 +92,10 @@ final class PermissionCatalog
                     'label' => 'Lihat transaksi',
                     'description' => 'Melihat riwayat transaksi di cabang yang dapat diakses.',
                 ],
+                'discount.apply' => [
+                    'label' => 'Beri diskon',
+                    'description' => 'Memakai diskon yang sudah disiapkan pada transaksi di kasir.',
+                ],
                 'order.void' => [
                     'label' => 'Batalkan transaksi',
                     'description' => 'Membatalkan transaksi selama shift-nya masih terbuka. Alasan wajib diisi.',
@@ -138,7 +142,7 @@ final class PermissionCatalog
             'grants_all' => false,
             'permissions' => [
                 'branch.view', 'member.view', 'member.invite', 'role.view', 'audit.view',
-                'catalog.view', 'catalog.manage', 'pos.use', 'order.view', 'order.void', 'shift.view',
+                'catalog.view', 'catalog.manage', 'pos.use', 'discount.apply', 'order.view', 'order.void', 'shift.view',
             ],
         ],
         'cashier' => [

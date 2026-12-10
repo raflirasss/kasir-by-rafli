@@ -30,6 +30,10 @@ export type OrderDetail = {
     payment_status: string;
     subtotal: number;
     tax_total: number;
+    discount_total: number;
+    discount_name: string | null;
+    service_charge_total: number;
+    service_charge_bp: number;
     grand_total: number;
     paid_total: number;
     change_amount: number;
@@ -49,6 +53,7 @@ export type OrderDetail = {
         line_subtotal: number;
         line_total: number;
         note: string | null;
+        modifiers: { name: string; price_delta: number }[];
     }[];
     payments: {
         id: string;
@@ -216,6 +221,15 @@ export default function OrderShow({ order, can }: Props) {
                                                     : ''
                                             }`}
                                     </p>
+                                    {item.modifiers.length > 0 && (
+                                        <p className="text-muted-foreground">
+                                            {item.modifiers
+                                                .map(
+                                                    (modifier) => modifier.name,
+                                                )
+                                                .join(', ')}
+                                        </p>
+                                    )}
                                     {item.note && (
                                         <p className="italic">“{item.note}”</p>
                                     )}
@@ -237,6 +251,18 @@ export default function OrderShow({ order, can }: Props) {
                             label="Subtotal"
                             value={formatRupiah(order.subtotal)}
                         />
+                        {order.discount_total > 0 && (
+                            <Row
+                                label={`Diskon ${order.discount_name ?? ''}`}
+                                value={`−${formatRupiah(order.discount_total)}`}
+                            />
+                        )}
+                        {order.service_charge_total > 0 && (
+                            <Row
+                                label={`Service charge ${formatRate(order.service_charge_bp)}`}
+                                value={formatRupiah(order.service_charge_total)}
+                            />
+                        )}
                         <Row
                             label="Pajak"
                             value={formatRupiah(order.tax_total)}

@@ -6,6 +6,51 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Phase 2: Core POS, second part (Phase 2 closed)
+
+The user asked to continue through every phase without stopping unless
+something breaks or a decision is needed, and to push to GitHub after each
+phase.
+
+### Decisions
+
+1. **Held carts store choices, not money.** Like checkout, a held cart is
+   re-priced from the catalog when it is shown and when it is paid. Resuming
+   deletes it under a row lock, so it cannot be resumed twice. A resumed cart
+   gets a new checkout id.
+2. **One pricing service.** `CartPricer::quote()` is the only place a cart
+   becomes money (checkout, held-cart estimate); `resources/js/lib/money.ts`
+   mirrors it for display, and the server still refuses a different total.
+3. **Discount before tax, allocated per line.** Tax is charged on what the
+   customer actually pays for each line. The order discount is split across
+   lines by largest remainder so the shares always add up to the rupiah.
+4. **Service charge after discount and untaxed.** Whether a service charge is
+   itself taxed depends on local rules; untaxed is the conservative default
+   and is stated in the UI hint. Revisit if a tenant needs otherwise.
+5. **Only predefined discounts.** No free-typed discount at the till: a
+   cashier with `discount.apply` picks from the back-office list. Manual
+   discounts need an approval flow first.
+6. **Modifiers are validated against the product's groups at checkout**, and
+   each sold option is snapshotted, so renaming or repricing an option later
+   never changes past sales.
+
+### Problems found and fixed
+
+- A generation script wrote JS template strings through a PHP double-quoted
+  string and stopped half way; the remaining edits were re-applied with
+  literal strings and checked with the type checker.
+- One new test assumed alphabetical order of two groups ("Es" before
+  "Gula") the wrong way round; the test now looks them up by name.
+
+### Verification
+
+Pest 224 passed, PHPStan 0, TypeScript/lint/build pass, `tenancy:doctor` OK,
+Playwright 2/2 (cash sale with void; modifiers + hold/resume + discount).
+Browser: catalog settings, discount dialog with "12,5", product form branch
+price and modifier groups.
+
+---
+
 ## 2026-12-10 — Phase 2: Core POS, first part (cash sales)
 
 ### Decisions

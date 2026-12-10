@@ -61,6 +61,11 @@ class SaveProductRequest extends FormRequest
             'variants.*.barcode' => ['nullable', 'string', 'max:64', 'regex:/^[A-Za-z0-9\-]+$/'],
             'variants.*.price' => ['required', 'integer', 'min:0', 'max:'.CatalogRules::MAX_PRICE],
             'variants.*.cost' => ['nullable', 'integer', 'min:0', 'max:'.CatalogRules::MAX_PRICE],
+            'variants.*.branch_prices' => ['nullable', 'array', 'max:200'],
+            'variants.*.branch_prices.*.branch_id' => ['required', 'uuid', 'distinct', CatalogRules::branch()],
+            'variants.*.branch_prices.*.price' => ['required', 'integer', 'min:0', 'max:'.CatalogRules::MAX_PRICE],
+            'modifier_group_ids' => ['nullable', 'array', 'max:20'],
+            'modifier_group_ids.*' => ['uuid', 'distinct', CatalogRules::modifierGroup()],
         ];
     }
 
@@ -110,7 +115,7 @@ class SaveProductRequest extends FormRequest
     }
 
     /**
-     * @return array{name: string, category_id: string|null, tax_rate_id: string|null, description: string|null, is_active: bool, has_variants: bool, variants: list<array{id: string|null, name: string|null, sku: string|null, barcode: string|null, price: int, cost: int|null}>}
+     * @return array{name: string, category_id: string|null, tax_rate_id: string|null, description: string|null, is_active: bool, has_variants: bool, modifier_group_ids: list<string>, variants: list<array{id: string|null, name: string|null, sku: string|null, barcode: string|null, price: int, cost: int|null, branch_prices: list<array{branch_id: string, price: int}>}>}
      */
     public function payload(): array
     {
@@ -126,6 +131,10 @@ class SaveProductRequest extends FormRequest
                 'barcode' => is_string($variant['barcode'] ?? null) ? $variant['barcode'] : null,
                 'price' => (int) $variant['price'],
                 'cost' => isset($variant['cost']) && is_numeric($variant['cost']) ? (int) $variant['cost'] : null,
+                'branch_prices' => array_values(array_map(
+                    fn (array $price): array => ['branch_id' => (string) $price['branch_id'], 'price' => (int) $price['price']],
+                    is_array($variant['branch_prices'] ?? null) ? $variant['branch_prices'] : [],
+                )),
             ];
         }
 
@@ -136,6 +145,7 @@ class SaveProductRequest extends FormRequest
             'description' => $this->nullableString('description'),
             'is_active' => $this->boolean('is_active'),
             'has_variants' => $hasVariants,
+            'modifier_group_ids' => $this->stringList('modifier_group_ids'),
             'variants' => $variants,
         ];
     }

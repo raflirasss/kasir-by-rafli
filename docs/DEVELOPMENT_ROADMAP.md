@@ -4,7 +4,7 @@ The platform is built in eight phases. A phase is finished only when its exit
 criteria are met and its tests are green; the next major phase does not start
 while critical tests of the current one fail.
 
-**Current position: Phase 1 complete. Phase 2 in progress: the cash-sale path (catalog, shifts, checkout, receipts, history, voids) is implemented and verified on 2026-12-10; the remaining Phase 2 items are listed under "Not built yet".**
+**Current position: Phases 1 and 2 complete (2026-12-10). Phase 3 (payments) is next; the items Phase 2 did not cover are listed under "Carried forward".**
 
 ## Phase summary
 
@@ -78,7 +78,7 @@ branch management, RBAC, base design system.
   rules are documented in ARCHITECTURE.md §3.4 and checked by `tenancy:doctor`.
 - `docker-compose.yml` was written but not run (no Docker on the dev machine).
 
-## Phase 2 — Core POS (in progress)
+## Phase 2 — Core POS (complete)
 
 Scope: product catalog, categories, POS interface, cart, checkout, cash
 payment, receipts, cashier shifts (cash sessions), transaction history.
@@ -117,7 +117,7 @@ payment, receipts, cashier shifts (cash sessions), transaction history.
 | Shift expected vs counted is correct                    | met (tests + browser)                                        |
 | Void requires permission                                | met (tests + browser)                                        |
 | Receipt at 58 mm and 80 mm                              | met: renders; printing on a real thermal printer not checked |
-| Tests for every operation                               | met: 58 new tests                                            |
+| Tests for every operation                               | met: 94 new tests (Pest)                                     |
 | First Playwright E2E for the cash sale path             | met: `tests/e2e/cash-sale.spec.ts` (Chromium)                |
 
 ### Verification record (2026-12-10)
@@ -146,17 +146,49 @@ automatically, which froze an embedded browser, so auto-print is now only
 used by the print buttons (`?print=1`); receipt lines showed after-tax
 amounts that did not add up to the subtotal.
 
-### Not built yet (still Phase 2 scope)
+### Second part (2026-12-10, same day)
 
-- Hold and resume transactions (POS-3)
-- Modifiers and modifier groups (CAT-2, second half)
-- Discounts (CAT-5) and service charge (POS-2)
-- Branch-specific prices (CAT-4), units, product images (CAT-1)
-- Digital receipt (send/share) and receipt branding settings
-- Closing someone else's abandoned shift (only the cashier can close theirs)
-- In the browser, not exercised: closing a shift through the dialog, editing a
-  product's variants, the tax dialog's percent parsing (all covered by HTTP
-  tests except the percent parsing, which is client-side only)
+- [x] Hold and resume carts (POS-3): held carts belong to the branch, store
+      choices only (no prices), are re-priced when resumed and paid; resuming
+      locks and deletes the row so two cashiers cannot take the same cart;
+      at most 30 per branch; discarding is audited
+- [x] Modifier groups and options (CAT-2): min/max choices per group, price
+      deltas added to the unit price, validated on the server (required
+      groups, max picks, options of other products, archived options), and
+      snapshotted per order line (`order_item_modifiers`, append-only)
+- [x] Discounts (CAT-5): predefined percent or fixed order discounts with
+      minimum spend and optional schedule; applying one needs the new
+      `discount.apply` permission; the amount is allocated to lines (largest
+      remainder, adds up exactly) and tax is charged on the discounted amount;
+      the order keeps a snapshot of the discount
+- [x] Service charge per branch (POS-2): basis points on subtotal after
+      discount, not taxed, snapshotted on the order
+- [x] Branch prices (CAT-4): a per-branch override of a variant's price,
+      used by the cashier screen and checkout of that branch only
+- [x] Receipts and order detail show modifiers, discount and service charge
+- [x] One pricing service (`CartPricer`) for checkout and held-cart estimates,
+      mirrored in TypeScript for display only
+
+Second-part checks: Pest 224 passed (1425 assertions), PHPStan 0 errors,
+TypeScript, lint and build pass, `tenancy:doctor` OK on the new tables.
+Playwright: 2 tests pass (the cash sale with void, and modifiers + hold/resume
+
+- discount). Browser: catalog settings page, creating a 12,5% discount
+  through its dialog, saving a branch price and modifier groups on a product.
+
+### Carried forward
+
+- Product images and units (CAT-1): images need object storage
+  (Supabase Storage credentials are not configured); units belong with
+  inventory in Phase 5
+- Digital receipt (send by WhatsApp or email) and receipt branding settings:
+  needs a messaging provider; planned with Phase 3 notifications
+- A manager closing another cashier's abandoned shift (today only the
+  cashier who opened it can close it)
+- Manual (open-amount) discounts and per-item discounts: only predefined
+  order discounts exist, by design, until there is an approval flow
+- Not exercised in the browser: closing a shift through its dialog and the
+  branch service-charge field (both covered by HTTP tests)
 
 ## Phase 3 — Payment
 

@@ -216,10 +216,30 @@ time zone (falling back to the business's).
 Tax arithmetic, per line, integers only: exclusive `tax = round_half_up(subtotal × rate)`;
 inclusive `net = round_half_up(subtotal ÷ (1 + rate))`, `tax = subtotal − net`.
 
-Not yet built from the Part B catalog/POS design: modifiers, branch prices,
-discounts, bundles, units, barcodes as a separate table (barcode is a column
-on the variant for now), `order_discounts`, `payment_events`, `refunds`,
-`receipts`, `devices`, `held` orders.
+Second Phase 2 migrations (`2026_12_11_000004`…`000007`):
+
+| Table / column                    | Notes                                                                                                                                         |
+| --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `held_carts`                      | branch, optional label, `items` jsonb (variant, quantity, note, modifier option ids; no prices), held by; RLS; deleted when resumed/discarded |
+| `modifier_groups`                 | name unique per tenant (live rows), `min_select`/`max_select` with check `max ≥ 1 AND min ≤ max`; soft delete                                 |
+| `modifier_options`                | group (composite FK), name, `price_delta ≥ 0`; soft delete                                                                                    |
+| `product_modifier_groups`         | product ↔ group with `sort_order`; composite FKs, cascade                                                                                     |
+| `order_item_modifiers`            | snapshot per sold option: group name, option name, price delta; append-only RLS                                                               |
+| `order_items.modifiers_amount`    | per unit, already included in `unit_price`                                                                                                    |
+| `order_items.discount_amount`     | the line's share of the order discount; check `0 ≤ discount ≤ line_subtotal`                                                                  |
+| `discounts`                       | `type` percent (basis points) or fixed (rupiah), `min_subtotal`, `is_active`, `starts_at`/`ends_at` (UTC); soft delete                        |
+| `branches.service_charge_bp`      | 0–10000 (the form allows up to 30%)                                                                                                           |
+| `branch_variant_prices`           | (branch, variant) → price; composite FKs                                                                                                      |
+| `orders` discount/service columns | `discount_total`, `service_charge_total`, `service_charge_bp`, and a snapshot of the discount (id, name, type, value)                         |
+
+Pricing order: unit price (branch price or variant price, plus modifier
+deltas) × quantity → order discount on the sum, allocated to lines by
+largest remainder → tax per line on the discounted amount → service charge on
+(subtotal − discount), untaxed → grand total.
+
+Not yet built from the Part B catalog/POS design: bundles, units, barcodes as
+a separate table (barcode is a column on the variant for now),
+`payment_events`, `refunds`, `receipts`, `devices`.
 
 ## Part B — Later phases (conceptual, reviewed, not yet migrated)
 

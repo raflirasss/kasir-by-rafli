@@ -26,6 +26,16 @@ final class CatalogRules
         return self::live('tax_rates');
     }
 
+    public static function modifierGroup(): Exists
+    {
+        return self::live('modifier_groups');
+    }
+
+    public static function branch(): Exists
+    {
+        return self::live('branches');
+    }
+
     private static function live(string $table): Exists
     {
         return Rule::exists($table, 'id')

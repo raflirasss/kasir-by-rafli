@@ -3,14 +3,22 @@
 namespace App\Modules\Sales\Http\Controllers;
 
 use App\Http\Controllers\Controller;
+use App\Modules\Branches\Models\Branch;
 use App\Modules\Branches\Support\BranchContext;
+use App\Modules\Catalog\Models\BranchVariantPrice;
 use App\Modules\Catalog\Models\Category;
+use App\Modules\Catalog\Models\Discount;
+use App\Modules\Catalog\Models\ModifierGroup;
+use App\Modules\Catalog\Models\ModifierOption;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Sales\Actions\Checkout;
 use App\Modules\Sales\Http\Requests\CheckoutRequest;
 use App\Modules\Sales\Models\CashSession;
+use App\Modules\Sales\Models\HeldCart;
+use App\Modules\Sales\Support\CartPricer;
 use App\Modules\Sales\Support\LocalTime;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Gate;
@@ -23,7 +31,7 @@ use Inertia\Response;
  */
 class PosController extends Controller
 {
-    public function show(Request $request, BranchContext $branches, LocalTime $time): Response
+    public function show(Request $request, BranchContext $branches, LocalTime $time, CartPricer $pricer): Response
     {
         Gate::authorize('pos.use');
 
@@ -37,7 +45,7 @@ class PosController extends Controller
             ->first();
 
         return Inertia::render('pos/index', [
-            'branch' => $branch?->only(['id', 'name']),
+            'branch' => $branch?->only(['id', 'name', 'service_charge_bp']),
             'shift' => $session === null ? null : [
                 'id' => $session->id,
                 'opened_at' => $time->format($session->opened_at, $branch),
@@ -46,7 +54,9 @@ class PosController extends Controller
                 ...$session->summary(),
             ],
             'categories' => $session === null ? [] : Category::query()->orderBy('sort_order')->orderBy('name')->get(['id', 'name']),
-            'products' => $session === null ? [] : $this->sellableProducts(),
+            'products' => $session === null ? [] : $this->sellableProducts($branch),
+            'discounts' => $session === null || ! $user->can('discount.apply') ? [] : $this->availableDiscounts(),
+            'held' => $session === null ? [] : $this->heldCarts($branch->id, $pricer, $time, $branch),
         ]);
     }
 
@@ -74,13 +84,65 @@ class PosController extends Controller
     }
 
     /**
+     * Discounts usable right now.
+     *
+     * @return list<array{id: string, label: string, type: string, value: int, min_subtotal: int}>
+     */
+    private function availableDiscounts(): array
+    {
+        $now = CarbonImmutable::now();
+        $discounts = [];
+
+        foreach (Discount::query()->where('is_active', true)->orderBy('name')->get() as $discount) {
+            if ($discount->isAvailableAt($now)) {
+                $discounts[] = [
+                    'id' => $discount->id,
+                    'label' => $discount->label(),
+                    'type' => $discount->type,
+                    'value' => $discount->value,
+                    'min_subtotal' => $discount->min_subtotal,
+                ];
+            }
+        }
+
+        return $discounts;
+    }
+
+    /**
+     * Carts held at this branch, newest first, with a total at today's prices
+     * (null when an item can no longer be sold).
+     *
+     * @return list<array<string, mixed>>
+     */
+    private function heldCarts(string $branchId, CartPricer $pricer, LocalTime $time, Branch $branch): array
+    {
+        $carts = [];
+
+        foreach (HeldCart::query()->where('branch_id', $branchId)->with('heldBy:id,name')->latest()->latest('id')->get() as $cart) {
+
+            $carts[] = [
+                'id' => $cart->id,
+                'label' => $cart->label,
+                'held_by' => $cart->heldBy->name,
+                'held_at' => $time->format($cart->created_at, $branch, 'H.i'),
+                'items_count' => array_sum(array_column($cart->items, 'quantity')),
+                'total' => $pricer->estimate($cart->items, $branch),
+            ];
+        }
+
+        return $carts;
+    }
+
+    /**
      * @return array<int, array<string, mixed>>
      */
-    private function sellableProducts(): array
+    private function sellableProducts(Branch $branch): array
     {
+        $branchPrices = BranchVariantPrice::query()->where('branch_id', $branch->id)->pluck('price', 'product_variant_id');
+
         return Product::query()
             ->where('is_active', true)
-            ->with(['taxRate', 'variants'])
+            ->with(['taxRate', 'variants', 'modifierGroups.options'])
             ->orderBy('name')
             ->get()
             ->filter(fn (Product $product): bool => $product->variants->isNotEmpty())
@@ -98,8 +160,22 @@ class PosController extends Controller
                     'name' => $variant->name,
                     'sku' => $variant->sku,
                     'barcode' => $variant->barcode,
-                    'price' => $variant->price,
+                    'price' => (int) ($branchPrices[$variant->id] ?? $variant->price),
                 ])->all(),
+                'modifier_groups' => $product->modifierGroups
+                    ->filter(fn (ModifierGroup $group): bool => $group->options->isNotEmpty())
+                    ->map(fn (ModifierGroup $group): array => [
+                        'id' => $group->id,
+                        'name' => $group->name,
+                        'min' => $group->min_select,
+                        'max' => $group->max_select,
+                        'rule' => $group->ruleLabel(),
+                        'options' => $group->options->map(fn (ModifierOption $option): array => [
+                            'id' => $option->id,
+                            'name' => $option->name,
+                            'price_delta' => $option->price_delta,
+                        ])->all(),
+                    ])->values()->all(),
             ])
             ->values()
             ->all();

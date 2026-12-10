@@ -4,6 +4,7 @@ namespace App\Modules\Sales\Http\Requests;
 
 use App\Modules\Catalog\Support\CatalogRules;
 use App\Modules\Sales\Actions\Checkout;
+use App\Modules\Sales\Support\CartItems;
 use App\Modules\Sales\Support\LineTotals;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Foundation\Http\FormRequest;
@@ -33,6 +34,9 @@ class CheckoutRequest extends FormRequest
             'items.*.variant_id' => ['required', 'uuid'],
             'items.*.quantity' => ['required', 'integer', 'min:1', 'max:'.LineTotals::MAX_QUANTITY],
             'items.*.note' => ['nullable', 'string', 'max:200'],
+            'items.*.modifier_option_ids' => ['nullable', 'array', 'max:50'],
+            'items.*.modifier_option_ids.*' => ['uuid'],
+            'discount_id' => ['nullable', 'uuid'],
             'tendered' => ['required', 'integer', 'min:0', 'max:'.self::MAX_TENDERED],
             'expected_total' => ['required', 'integer', 'min:0', 'max:'.(CatalogRules::MAX_PRICE * 10)],
         ];
@@ -52,27 +56,17 @@ class CheckoutRequest extends FormRequest
     }
 
     /**
-     * @return array{client_uuid: string, expected_total: int, tendered: int, items: list<array{variant_id: string, quantity: int, note: string|null}>}
+     * @return array{client_uuid: string, expected_total: int, tendered: int, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}
      */
     public function payload(): array
     {
-        $items = [];
-
-        foreach (array_values($this->array('items')) as $item) {
-            /** @var array{variant_id: string, quantity: int|string, note?: string|null} $item */
-            $note = isset($item['note']) ? trim($item['note']) : '';
-
-            $items[] = [
-                'variant_id' => $item['variant_id'],
-                'quantity' => (int) $item['quantity'],
-                'note' => $note === '' ? null : $note,
-            ];
-        }
+        $items = CartItems::from($this->array('items'));
 
         return [
             'client_uuid' => $this->string('client_uuid')->lower()->toString(),
             'expected_total' => $this->integer('expected_total'),
             'tendered' => $this->integer('tendered'),
+            'discount_id' => $this->filled('discount_id') ? $this->string('discount_id')->lower()->toString() : null,
             'items' => $items,
         ];
     }

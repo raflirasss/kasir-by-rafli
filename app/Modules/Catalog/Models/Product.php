@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 
@@ -26,6 +27,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property-read Category|null $category
  * @property-read TaxRate|null $taxRate
  * @property-read Collection<int, ProductVariant> $variants
+ * @property-read Collection<int, ModifierGroup> $modifierGroups
  */
 #[Fillable(['name', 'description', 'category_id', 'tax_rate_id', 'has_variants', 'is_active'])]
 class Product extends Model
@@ -62,6 +64,28 @@ class Product extends Model
     public function taxRate(): BelongsTo
     {
         return $this->belongsTo(TaxRate::class);
+    }
+
+    /**
+     * @return BelongsToMany<ModifierGroup, $this>
+     */
+    public function modifierGroups(): BelongsToMany
+    {
+        return $this->belongsToMany(ModifierGroup::class, 'product_modifier_groups')
+            ->withPivot('sort_order')
+            ->orderByPivot('sort_order');
+    }
+
+    /**
+     * @param  list<string>  $groupIds  in display order
+     */
+    public function syncModifierGroups(array $groupIds): void
+    {
+        $this->modifierGroups()->sync(collect($groupIds)->values()->mapWithKeys(
+            fn (string $id, int $position): array => [$id => ['tenant_id' => $this->tenant_id, 'sort_order' => $position]],
+        )->all());
+
+        $this->unsetRelation('modifierGroups');
     }
 
     /**

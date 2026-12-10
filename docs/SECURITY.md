@@ -139,6 +139,11 @@ separate process with the database cache store to keep it that way.
 
 ### 4.1 Sales controls — built (Phase 2)
 
+- Modifier choices, discounts, service charge and branch prices are all
+  resolved on the server from the tenant's own rows; option ids of another
+  product, another business or archived options are refused. A discount can
+  only be one prepared in the back office, needs `discount.apply`, and must
+  be active and inside its schedule at checkout time.
 - The client sends choices only (variant ids, quantities, notes, cash
   handed over). Prices, taxes and totals are computed on the server from the
   catalog inside the checkout transaction; the total the cashier saw is

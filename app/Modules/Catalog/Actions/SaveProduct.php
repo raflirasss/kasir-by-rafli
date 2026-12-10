@@ -3,6 +3,7 @@
 namespace App\Modules\Catalog\Actions;
 
 use App\Modules\Audit\Support\AuditLogger;
+use App\Modules\Catalog\Models\BranchVariantPrice;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -21,7 +22,7 @@ class SaveProduct
     public function __construct(private readonly AuditLogger $audit) {}
 
     /**
-     * @param  array{name: string, category_id: string|null, tax_rate_id: string|null, description: string|null, is_active: bool, has_variants: bool, variants: list<array{id: string|null, name: string|null, sku: string|null, barcode: string|null, price: int, cost: int|null}>}  $data
+     * @param  array{name: string, category_id: string|null, tax_rate_id: string|null, description: string|null, is_active: bool, has_variants: bool, modifier_group_ids?: list<string>, variants: list<array{id: string|null, name: string|null, sku: string|null, barcode: string|null, price: int, cost: int|null, branch_prices?: list<array{branch_id: string, price: int}>}>}  $data
      */
     public function handle(array $data, ?Product $product = null): Product
     {
@@ -67,10 +68,18 @@ class SaveProduct
                     ]);
                     $variant->save();
                     $kept[] = $variant->id;
+
+                    if (isset($row['branch_prices'])) {
+                        $this->syncBranchPrices($variant, $row['branch_prices']);
+                    }
                 }
 
                 // Archive variants that were removed from the form.
                 $existing->except($kept)->each(fn (ProductVariant $variant) => $variant->delete());
+
+                if (array_key_exists('modifier_group_ids', $data)) {
+                    $product->syncModifierGroups($data['modifier_group_ids']);
+                }
 
                 $this->audit->record($creating ? 'product.created' : 'product.updated', $product, [
                     'name' => $product->name,
@@ -82,6 +91,36 @@ class SaveProduct
         } catch (UniqueConstraintViolationException) {
             // Lost a race with another save of the same code.
             throw ValidationException::withMessages(['variants' => 'SKU atau barcode sudah dipakai produk lain.']);
+        }
+    }
+
+    /**
+     * Branch overrides of the variant's price: rows not sent are removed.
+     *
+     * @param  list<array{branch_id: string, price: int}>  $prices
+     */
+    private function syncBranchPrices(ProductVariant $variant, array $prices): void
+    {
+        $branchIds = array_column($prices, 'branch_id');
+
+        BranchVariantPrice::query()
+            ->where('product_variant_id', $variant->id)
+            ->when($branchIds !== [], fn ($query) => $query->whereNotIn('branch_id', $branchIds))
+            ->delete();
+
+        foreach ($prices as $price) {
+            BranchVariantPrice::query()->upsert(
+                [[
+                    'tenant_id' => $variant->tenant_id,
+                    'branch_id' => $price['branch_id'],
+                    'product_variant_id' => $variant->id,
+                    'price' => $price['price'],
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]],
+                ['branch_id', 'product_variant_id'],
+                ['price', 'updated_at'],
+            );
         }
     }
 

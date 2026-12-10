@@ -96,12 +96,32 @@ export default function Receipt({ order, business, width, autoprint }: Props) {
                             left={`${item.quantity} x ${formatNumber(item.unit_price)}`}
                             right={formatNumber(item.line_subtotal)}
                         />
+                        {item.modifiers.map((modifier) => (
+                            <p key={modifier.name}>
+                                {' '}
+                                + {modifier.name}
+                                {modifier.price_delta > 0 &&
+                                    ` ${formatNumber(modifier.price_delta)}`}
+                            </p>
+                        ))}
                         {item.note && <p className="italic"> {item.note}</p>}
                     </div>
                 ))}
 
                 <Divider />
                 <Line left="Subtotal" right={formatNumber(order.subtotal)} />
+                {order.discount_total > 0 && (
+                    <Line
+                        left={`Diskon ${order.discount_name ?? ''}`}
+                        right={`-${formatNumber(order.discount_total)}`}
+                    />
+                )}
+                {order.service_charge_total > 0 && (
+                    <Line
+                        left="Service charge"
+                        right={formatNumber(order.service_charge_total)}
+                    />
+                )}
                 {order.tax_total > 0 && (
                     <Line left="Pajak" right={formatNumber(order.tax_total)} />
                 )}

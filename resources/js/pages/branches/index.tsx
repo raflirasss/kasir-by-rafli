@@ -24,6 +24,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { firstError } from '@/lib/errors';
+import { formatPercentInput, parsePercentToBp } from '@/lib/money';
 import { destroy, index, store, update } from '@/routes/branches';
 import type { Option } from '@/types';
 
@@ -35,6 +36,7 @@ type Branch = {
     address: string | null;
     city: string | null;
     timezone: string | null;
+    service_charge_bp: number;
     is_main: boolean;
     is_active: boolean;
     can: { update: boolean; delete: boolean };
@@ -62,6 +64,9 @@ function BranchDialog({
         city: branch?.city ?? '',
         address: branch?.address ?? '',
         timezone: branch?.timezone ?? '',
+        service_charge: branch
+            ? formatPercentInput(branch.service_charge_bp)
+            : '',
         is_active: branch?.is_active ?? true,
         is_main: branch?.is_main ?? false,
     });
@@ -70,6 +75,11 @@ function BranchDialog({
         event.preventDefault();
 
         const options = { preserveScroll: true, onSuccess: onClose };
+
+        form.transform(({ service_charge, ...data }) => ({
+            ...data,
+            service_charge_bp: parsePercentToBp(service_charge),
+        }));
 
         if (branch) {
             form.patch(update.url(branch.id), options);
@@ -196,6 +206,30 @@ function BranchDialog({
                                 </option>
                             ))}
                         </NativeSelect>
+                    </Field>
+
+                    <Field
+                        label="Service charge (%)"
+                        htmlFor="branch-service"
+                        error={
+                            (form.errors as Record<string, string | undefined>)
+                                .service_charge_bp
+                        }
+                        hint="Dihitung dari subtotal setelah diskon, tidak dikenai pajak. Kosongkan jika tidak ada."
+                    >
+                        <Input
+                            id="branch-service"
+                            inputMode="decimal"
+                            value={form.data.service_charge}
+                            onChange={(event) =>
+                                form.setData(
+                                    'service_charge',
+                                    event.target.value.replace(/[^\d.,]/g, ''),
+                                )
+                            }
+                            placeholder="0"
+                            className="num"
+                        />
                     </Field>
 
                     {branch && (

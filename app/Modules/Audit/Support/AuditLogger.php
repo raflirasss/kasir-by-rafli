@@ -48,6 +48,13 @@ final class AuditLogger
         'shift.cash_out' => 'Kas keluar',
         'shift.closed' => 'Shift ditutup',
         'order.voided' => 'Transaksi dibatalkan',
+        'cart.discarded' => 'Keranjang ditahan dihapus',
+        'modifier_group.created' => 'Grup pilihan ditambahkan',
+        'modifier_group.updated' => 'Grup pilihan diperbarui',
+        'modifier_group.archived' => 'Grup pilihan dihapus',
+        'discount.created' => 'Diskon ditambahkan',
+        'discount.updated' => 'Diskon diperbarui',
+        'discount.archived' => 'Diskon dihapus',
     ];
 
     public function __construct(private readonly TenantContext $context) {}

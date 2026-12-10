@@ -5,8 +5,12 @@ namespace App\Modules\Catalog\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Support\AuditLogger;
 use App\Modules\Catalog\Models\Category;
+use App\Modules\Catalog\Models\Discount;
+use App\Modules\Catalog\Models\ModifierGroup;
+use App\Modules\Catalog\Models\ModifierOption;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\TaxRate;
+use App\Modules\Tenancy\Support\TenantContext;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
@@ -18,11 +22,12 @@ use Inertia\Inertia;
 use Inertia\Response;
 
 /**
- * Categories and tax rates: small lists edited in dialogs on one page.
+ * Categories, tax rates, modifier groups and discounts: small lists edited
+ * in dialogs on one page.
  */
 class CatalogSettingsController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, TenantContext $context): Response
     {
         Gate::authorize('catalog.view');
 
@@ -42,6 +47,33 @@ class CatalogSettingsController extends Controller
                     'is_inclusive' => $tax->is_inclusive,
                     'label' => $tax->label(),
                     'products_count' => (int) $tax->getAttribute('products_count'),
+                ]),
+            'modifierGroups' => ModifierGroup::query()->with('options')->withCount('products')->orderBy('sort_order')->orderBy('name')->get()
+                ->map(fn (ModifierGroup $group): array => [
+                    'id' => $group->id,
+                    'name' => $group->name,
+                    'min_select' => $group->min_select,
+                    'max_select' => $group->max_select,
+                    'rule' => $group->ruleLabel(),
+                    'products_count' => (int) $group->getAttribute('products_count'),
+                    'options' => $group->options->map(fn (ModifierOption $option): array => [
+                        'id' => $option->id,
+                        'name' => $option->name,
+                        'price_delta' => $option->price_delta,
+                    ])->all(),
+                ]),
+            'discounts' => Discount::query()->orderBy('name')->get()
+                ->map(fn (Discount $discount): array => [
+                    'id' => $discount->id,
+                    'name' => $discount->name,
+                    'type' => $discount->type,
+                    'value' => $discount->value,
+                    'min_subtotal' => $discount->min_subtotal,
+                    'is_active' => $discount->is_active,
+                    'label' => $discount->label(),
+                    // Local wall-clock time, the format of <input type="datetime-local">.
+                    'starts_at' => $discount->starts_at?->setTimezone($context->requireTenant()->timezone)->format('Y-m-d\TH:i'),
+                    'ends_at' => $discount->ends_at?->setTimezone($context->requireTenant()->timezone)->format('Y-m-d\TH:i'),
                 ]),
             'can' => ['manage' => $request->user()?->can('catalog.manage') ?? false],
         ]);

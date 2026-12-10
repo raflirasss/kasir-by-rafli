@@ -125,11 +125,16 @@ expire.
 | GET               | `/catalog/products/{product}/edit` | Edit form                                         | `catalog.manage`                           |
 | PUT               | `/catalog/products/{product}`      | Update product; removed variants are archived     | `catalog.manage`                           |
 | DELETE            | `/catalog/products/{product}`      | Archive product and its variants                  | `catalog.manage`                           |
-| GET               | `/catalog/settings`                | Categories and tax rates                          | `catalog.view`                             |
+| GET               | `/catalog/settings`                | Categories, tax rates, modifier groups, discounts | `catalog.view`                             |
+| POST/PUT/DELETE   | `/catalog/modifier-groups[/{id}]`  | Modifier groups with their options                | `catalog.manage`                           |
+| POST/PUT/DELETE   | `/catalog/discounts[/{id}]`        | Predefined discounts                              | `catalog.manage`                           |
 | POST/PATCH/DELETE | `/catalog/categories[/{category}]` | Manage categories                                 | `catalog.manage`                           |
 | POST/PATCH/DELETE | `/catalog/tax-rates[/{taxRate}]`   | Manage tax rates (in-use rates cannot be removed) | `catalog.manage`                           |
 | GET               | `/pos`                             | Cashier screen for the current branch             | `pos.use`                                  |
 | POST              | `/pos/checkout`                    | Cash sale (throttled 60/min)                      | `pos.use` + own open shift in the branch   |
+| POST              | `/pos/held`                        | Hold the current cart                             | `pos.use`                                  |
+| POST              | `/pos/held/{id}/resume`            | Take a held cart back (once)                      | `pos.use`, same branch                     |
+| DELETE            | `/pos/held/{id}`                   | Discard a held cart (audited)                     | `pos.use` + branch access                  |
 | GET               | `/shifts`                          | Shifts: own, or all with `shift.view`             | `pos.use` or `shift.view`                  |
 | POST              | `/shifts`                          | Open a shift in the current branch                | `pos.use`                                  |
 | GET               | `/shifts/{session}`                | Shift detail and cash ledger                      | own shift, or `shift.view` + branch access |
@@ -141,7 +146,8 @@ expire.
 | POST              | `/orders/{order}/void`             | Void with reason while the shift is open          | `order.void` + branch access               |
 
 Checkout body: `client_uuid` (generated per cart), `items[]` (`variant_id`,
-`quantity`, `note`), `tendered`, `expected_total`. Prices are never accepted
+`quantity`, `note`, `modifier_option_ids[]`), optional `discount_id` (needs
+`discount.apply`), `tendered`, `expected_total`. Prices are never accepted
 from the client. `expected_total` is compared with the server's total and a
 mismatch is refused with the current total. A repeated `client_uuid` returns
 the existing order (`sale.replayed = true` in the flash) instead of creating a

@@ -1,6 +1,8 @@
 <?php
 
 use App\Modules\Catalog\Http\Controllers\CatalogSettingsController;
+use App\Modules\Catalog\Http\Controllers\DiscountController;
+use App\Modules\Catalog\Http\Controllers\ModifierGroupController;
 use App\Modules\Catalog\Http\Controllers\ProductController;
 use Illuminate\Support\Facades\Route;
 
@@ -19,4 +21,10 @@ Route::middleware(['auth', 'verified', 'tenant'])->prefix('catalog')->name('cata
     Route::post('tax-rates', [CatalogSettingsController::class, 'storeTaxRate'])->name('tax-rates.store');
     Route::patch('tax-rates/{taxRate}', [CatalogSettingsController::class, 'updateTaxRate'])->name('tax-rates.update')->whereUuid('taxRate');
     Route::delete('tax-rates/{taxRate}', [CatalogSettingsController::class, 'destroyTaxRate'])->name('tax-rates.destroy')->whereUuid('taxRate');
+    Route::post('modifier-groups', [ModifierGroupController::class, 'store'])->name('modifier-groups.store');
+    Route::put('modifier-groups/{modifierGroup}', [ModifierGroupController::class, 'update'])->name('modifier-groups.update')->whereUuid('modifierGroup');
+    Route::delete('modifier-groups/{modifierGroup}', [ModifierGroupController::class, 'destroy'])->name('modifier-groups.destroy')->whereUuid('modifierGroup');
+    Route::post('discounts', [DiscountController::class, 'store'])->name('discounts.store');
+    Route::put('discounts/{discount}', [DiscountController::class, 'update'])->name('discounts.update')->whereUuid('discount');
+    Route::delete('discounts/{discount}', [DiscountController::class, 'destroy'])->name('discounts.destroy')->whereUuid('discount');
 });

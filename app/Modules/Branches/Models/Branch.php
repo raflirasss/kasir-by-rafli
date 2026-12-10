@@ -23,8 +23,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $timezone
  * @property bool $is_main
  * @property bool $is_active
+ * @property int $service_charge_bp Service charge in basis points (0 = none).
  */
-#[Fillable(['name', 'code', 'phone', 'address', 'city', 'timezone'])]
+#[Fillable(['name', 'code', 'phone', 'address', 'city', 'timezone', 'service_charge_bp'])]
 class Branch extends Model
 {
     /** @use HasFactory<BranchFactory> */
@@ -33,6 +34,7 @@ class Branch extends Model
     protected $attributes = [
         'is_main' => false,
         'is_active' => true,
+        'service_charge_bp' => 0,
     ];
 
     /**
@@ -43,6 +45,7 @@ class Branch extends Model
         return [
             'is_main' => 'boolean',
             'is_active' => 'boolean',
+            'service_charge_bp' => 'integer',
         ];
     }
 

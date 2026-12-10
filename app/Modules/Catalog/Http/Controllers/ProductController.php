@@ -4,9 +4,12 @@ namespace App\Modules\Catalog\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Audit\Support\AuditLogger;
+use App\Modules\Branches\Models\Branch;
 use App\Modules\Catalog\Actions\SaveProduct;
 use App\Modules\Catalog\Http\Requests\SaveProductRequest;
+use App\Modules\Catalog\Models\BranchVariantPrice;
 use App\Modules\Catalog\Models\Category;
+use App\Modules\Catalog\Models\ModifierGroup;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Catalog\Models\TaxRate;
@@ -86,7 +89,11 @@ class ProductController extends Controller
     {
         Gate::authorize('catalog.manage');
 
-        $product->load('variants');
+        $product->load(['variants', 'modifierGroups']);
+        $branchPrices = BranchVariantPrice::query()
+            ->whereIn('product_variant_id', $product->variants->pluck('id'))
+            ->get()
+            ->groupBy('product_variant_id');
 
         return Inertia::render('catalog/products/form', [
             'product' => [
@@ -97,6 +104,7 @@ class ProductController extends Controller
                 'tax_rate_id' => $product->tax_rate_id,
                 'is_active' => $product->is_active,
                 'has_variants' => $product->has_variants,
+                'modifier_group_ids' => $product->modifierGroups->pluck('id')->values()->all(),
                 'variants' => $product->variants->map(fn (ProductVariant $variant): array => [
                     'id' => $variant->id,
                     'name' => $variant->name,
@@ -104,6 +112,9 @@ class ProductController extends Controller
                     'barcode' => $variant->barcode,
                     'price' => $variant->price,
                     'cost' => $variant->cost,
+                    'branch_prices' => ($branchPrices->get($variant->id) ?? collect())
+                        ->map(fn (BranchVariantPrice $price): array => ['branch_id' => $price->branch_id, 'price' => $price->price])
+                        ->values()->all(),
                 ])->all(),
             ],
             ...$this->formOptions(),
@@ -138,7 +149,7 @@ class ProductController extends Controller
     }
 
     /**
-     * @return array{categories: mixed, taxRates: mixed}
+     * @return array{categories: mixed, taxRates: mixed, modifierGroups: mixed, branches: mixed}
      */
     private function formOptions(): array
     {
@@ -148,6 +159,9 @@ class ProductController extends Controller
                 'id' => $tax->id,
                 'label' => $tax->label(),
             ]),
+            'modifierGroups' => ModifierGroup::query()->orderBy('sort_order')->orderBy('name')->get()
+                ->map(fn (ModifierGroup $group): array => ['id' => $group->id, 'name' => $group->name, 'rule' => $group->ruleLabel()]),
+            'branches' => Branch::query()->orderByDesc('is_main')->orderBy('name')->get(['id', 'name']),
         ];
     }
 }

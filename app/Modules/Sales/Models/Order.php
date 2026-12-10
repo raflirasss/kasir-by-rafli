@@ -29,6 +29,13 @@ use LogicException;
  * @property string $payment_status
  * @property int $subtotal
  * @property int $tax_total
+ * @property int $discount_total
+ * @property int $service_charge_total
+ * @property int $service_charge_bp
+ * @property string|null $discount_id
+ * @property string|null $discount_name
+ * @property string|null $discount_type
+ * @property int|null $discount_value
  * @property int $grand_total
  * @property int $paid_total
  * @property int $change_amount
@@ -71,6 +78,10 @@ class Order extends Model
             'created_at' => 'immutable_datetime',
             'subtotal' => 'integer',
             'tax_total' => 'integer',
+            'discount_total' => 'integer',
+            'service_charge_total' => 'integer',
+            'service_charge_bp' => 'integer',
+            'discount_value' => 'integer',
             'grand_total' => 'integer',
             'paid_total' => 'integer',
             'change_amount' => 'integer',

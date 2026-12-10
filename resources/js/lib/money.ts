@@ -30,36 +30,156 @@ export function formatRate(rateBp: number): string {
     return `${(rateBp / 100).toLocaleString('id-ID', { maximumFractionDigits: 2 })}%`;
 }
 
+/** "11" or "11,5" (percent) → basis points. Empty → 0. */
+export function parsePercentToBp(input: string): number {
+    const [whole, fraction = ''] = input.trim().replace('.', ',').split(',');
+
+    return (
+        Number.parseInt(whole || '0', 10) * 100 +
+        Number.parseInt(`${fraction}00`.slice(0, 2), 10)
+    );
+}
+
+/** Basis points → "5" or "5,5" for an input field; 0 → "". */
+export function formatPercentInput(rateBp: number): string {
+    return rateBp === 0 ? '' : String(rateBp / 100).replace('.', ',');
+}
+
 export type LineTotals = { subtotal: number; tax: number; total: number };
 
 /**
- * Mirror of App\Modules\Sales\Support\LineTotals: per line, rounded half up
- * to the rupiah. Integer arithmetic only (safe below 2^53).
+ * Mirror of App\Modules\Sales\Support\LineTotals::forAmount: tax on the
+ * amount charged for a line, rounded half up. Integer arithmetic only
+ * (exact below 2^53).
  */
+export function totalsForAmount(
+    amount: number,
+    rateBp = 0,
+    inclusive = false,
+): LineTotals {
+    if (rateBp === 0) {
+        return { subtotal: amount, tax: 0, total: amount };
+    }
+
+    if (inclusive) {
+        const divisor = 10_000 + rateBp;
+        const net = Math.floor((2 * amount * 10_000 + divisor) / (2 * divisor));
+
+        return { subtotal: amount, tax: amount - net, total: amount };
+    }
+
+    const tax = Math.floor((amount * rateBp + 5_000) / 10_000);
+
+    return { subtotal: amount, tax, total: amount + tax };
+}
+
 export function lineTotals(
     unitPrice: number,
     quantity: number,
     rateBp = 0,
     inclusive = false,
 ): LineTotals {
-    const subtotal = unitPrice * quantity;
+    return totalsForAmount(unitPrice * quantity, rateBp, inclusive);
+}
 
-    if (rateBp === 0) {
-        return { subtotal, tax: 0, total: subtotal };
+export function percentOf(amount: number, rateBp: number): number {
+    return Math.floor((amount * rateBp + 5_000) / 10_000);
+}
+
+/** Mirror of LineTotals::allocate (largest remainder, ties to earlier). */
+export function allocate(total: number, weights: number[]): number[] {
+    const sum = weights.reduce((a, b) => a + b, 0);
+
+    if (total <= 0 || sum <= 0) {
+        return weights.map(() => 0);
     }
 
-    if (inclusive) {
-        const divisor = 10_000 + rateBp;
-        const net = Math.floor(
-            (2 * subtotal * 10_000 + divisor) / (2 * divisor),
-        );
+    const shares = weights.map((weight) => Math.floor((total * weight) / sum));
+    const remainders = weights.map((weight) => (total * weight) % sum);
+    let left = total - shares.reduce((a, b) => a + b, 0);
+    const order = weights
+        .map((_, index) => index)
+        .sort((a, b) => remainders[b] - remainders[a] || a - b);
 
-        return { subtotal, tax: subtotal - net, total: subtotal };
+    for (const index of order) {
+        if (left <= 0) {
+            break;
+        }
+
+        shares[index] += 1;
+        left -= 1;
     }
 
-    const tax = Math.floor((subtotal * rateBp + 5_000) / 10_000);
+    return shares;
+}
 
-    return { subtotal, tax, total: subtotal + tax };
+export type DiscountRule = {
+    type: 'percent' | 'fixed';
+    value: number;
+    min_subtotal: number;
+};
+
+/** Mirror of Discount::amountFor. */
+export function discountAmount(
+    discount: DiscountRule | null,
+    subtotal: number,
+): number {
+    if (!discount || subtotal < discount.min_subtotal) {
+        return 0;
+    }
+
+    const amount =
+        discount.type === 'percent'
+            ? percentOf(subtotal, discount.value)
+            : discount.value;
+
+    return Math.min(amount, subtotal);
+}
+
+export type QuoteLine = { amount: number; rateBp: number; inclusive: boolean };
+
+export type Quote = {
+    subtotal: number;
+    discount: number;
+    serviceCharge: number;
+    tax: number;
+    total: number;
+    lineTotals: number[];
+};
+
+/**
+ * Mirror of CartPricer::quote's money steps (display only; the server
+ * recomputes and refuses a different total).
+ */
+export function quote(
+    lines: QuoteLine[],
+    discount: DiscountRule | null,
+    serviceChargeBp: number,
+): Quote {
+    const subtotal = lines.reduce((sum, line) => sum + line.amount, 0);
+    const discountTotal = discountAmount(discount, subtotal);
+    const shares = allocate(
+        discountTotal,
+        lines.map((line) => line.amount),
+    );
+    const charged = lines.map((line, index) =>
+        totalsForAmount(
+            line.amount - shares[index],
+            line.rateBp,
+            line.inclusive,
+        ),
+    );
+    const serviceCharge = percentOf(subtotal - discountTotal, serviceChargeBp);
+
+    return {
+        subtotal,
+        discount: discountTotal,
+        serviceCharge,
+        tax: charged.reduce((sum, line) => sum + line.tax, 0),
+        total:
+            charged.reduce((sum, line) => sum + line.total, 0) + serviceCharge,
+        lineTotals: charged.map((line) => line.total),
+    };
 }
 
 /**

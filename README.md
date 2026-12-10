@@ -4,8 +4,8 @@
 platform for Indonesian small and medium businesses, built as a Laravel modular
 monolith with an Inertia + React front end.
 
-> **Status (2026-12-10): Phase 1 (Foundation) is complete. Phase 2 (Core POS)
-> is in progress: cash sales work end to end.** There is no QRIS or other
+> **Status (2026-12-10): Phases 1 (Foundation) and 2 (Core POS) are
+> complete.** There is no QRIS or other
 > non-cash payment, offline mode, inventory or reporting yet. See
 > [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 
@@ -28,6 +28,8 @@ monolith with an Inertia + React front end.
   receipts at 58 mm and 80 mm
 - Shifts: opening float, cash in/out, closing with expected vs counted cash
 - Transaction history and voids (with permission and reason)
+- Hold and resume carts, modifiers (e.g. sugar level, extra shot),
+  predefined discounts, per-branch service charge and per-branch prices
 - Neo Brutalism design system on Tailwind 4 + shadcn/ui, Indonesian UI
 
 ## Stack

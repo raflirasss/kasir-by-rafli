@@ -4,13 +4,14 @@ namespace App\Modules\Sales\Actions;
 
 use App\Models\User;
 use App\Modules\Branches\Models\Branch;
-use App\Modules\Catalog\Models\ProductVariant;
+use App\Modules\Catalog\Models\Discount;
 use App\Modules\Sales\Models\CashMovement;
 use App\Modules\Sales\Models\CashSession;
 use App\Modules\Sales\Models\Order;
 use App\Modules\Sales\Models\OrderItem;
+use App\Modules\Sales\Models\OrderItemModifier;
 use App\Modules\Sales\Models\Payment;
-use App\Modules\Sales\Support\LineTotals;
+use App\Modules\Sales\Support\CartPricer;
 use App\Modules\Sales\Support\OrderNumbers;
 use App\Modules\Tenancy\Support\TenantContext;
 use Carbon\CarbonImmutable;
@@ -34,10 +35,13 @@ class Checkout
 {
     public const MAX_LINES = 200;
 
-    public function __construct(private readonly TenantContext $context) {}
+    public function __construct(
+        private readonly TenantContext $context,
+        private readonly CartPricer $pricer,
+    ) {}
 
     /**
-     * @param  array{client_uuid: string, expected_total: int, tendered: int, items: list<array{variant_id: string, quantity: int, note: string|null}>}  $data
+     * @param  array{client_uuid: string, expected_total: int, tendered: int, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
      * @return array{order: Order, replayed: bool}
      */
     public function handle(User $cashier, Branch $branch, array $data): array
@@ -74,7 +78,7 @@ class Checkout
     }
 
     /**
-     * @param  array{client_uuid: string, expected_total: int, tendered: int, items: list<array{variant_id: string, quantity: int, note: string|null}>}  $data
+     * @param  array{client_uuid: string, expected_total: int, tendered: int, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
      */
     private function create(User $cashier, Branch $branch, array $data): Order
     {
@@ -89,11 +93,16 @@ class Checkout
             throw ValidationException::withMessages(['cart' => 'Buka shift terlebih dahulu.']);
         }
 
-        $lines = $this->priceLines($data['items']);
+        $discount = $this->discount($cashier, $data['discount_id']);
+        $quote = $this->pricer->quote($data['items'], $branch, $discount);
+        $lines = $quote['lines'];
+        $grandTotal = $quote['grand_total'];
 
-        $subtotal = array_sum(array_column($lines, 'line_subtotal'));
-        $taxTotal = array_sum(array_column($lines, 'tax_amount'));
-        $grandTotal = array_sum(array_column($lines, 'line_total'));
+        if ($discount !== null && $quote['discount_total'] === 0) {
+            throw ValidationException::withMessages([
+                'cart' => sprintf('Diskon %s berlaku untuk belanja minimal Rp %s.', $discount->name, number_format($discount->min_subtotal, 0, ',', '.')),
+            ]);
+        }
 
         if ($grandTotal <= 0) {
             throw ValidationException::withMessages(['cart' => 'Total transaksi harus lebih dari nol.']);
@@ -121,8 +130,15 @@ class Checkout
         $order->channel = 'pos';
         $order->status = Order::STATUS_COMPLETED;
         $order->payment_status = Order::PAYMENT_PAID;
-        $order->subtotal = $subtotal;
-        $order->tax_total = $taxTotal;
+        $order->subtotal = $quote['subtotal'];
+        $order->discount_total = $quote['discount_total'];
+        $order->service_charge_bp = $quote['service_charge_bp'];
+        $order->service_charge_total = $quote['service_charge_total'];
+        $order->tax_total = $quote['tax_total'];
+        $order->discount_id = $discount?->id;
+        $order->discount_name = $discount?->name;
+        $order->discount_type = $discount?->type;
+        $order->discount_value = $discount?->value;
         $order->grand_total = $grandTotal;
         $order->paid_total = $grandTotal;
         $order->change_amount = $change;
@@ -133,9 +149,18 @@ class Checkout
         $order->save();
 
         foreach ($lines as $position => $line) {
+            $modifiers = $line['modifiers'];
+            unset($line['modifiers']);
+
             $item = new OrderItem;
             $item->forceFill([...$line, 'order_id' => $order->id, 'position' => $position, 'created_at' => $now]);
             $item->save();
+
+            foreach ($modifiers as $modifier) {
+                $snapshot = new OrderItemModifier;
+                $snapshot->forceFill([...$modifier, 'order_item_id' => $item->id, 'created_at' => $now]);
+                $snapshot->save();
+            }
         }
 
         $payment = new Payment;
@@ -163,50 +188,25 @@ class Checkout
     }
 
     /**
-     * @param  list<array{variant_id: string, quantity: int, note: string|null}>  $items
-     * @return list<array<string, mixed>>
+     * A discount may only be applied with `discount.apply`, and only while it
+     * is active and inside its schedule.
      */
-    private function priceLines(array $items): array
+    private function discount(User $cashier, ?string $discountId): ?Discount
     {
-        $variants = ProductVariant::query()
-            ->with(['product' => fn ($query) => $query->with('taxRate')])
-            ->whereIn('id', array_unique(array_column($items, 'variant_id')))
-            ->get()
-            ->keyBy('id');
-
-        $lines = [];
-
-        foreach ($items as $item) {
-            $variant = $variants->get($item['variant_id']);
-            // `product` is null when the product was archived (soft-deleted).
-            $product = $variant?->product;
-
-            if ($variant === null || $product === null || ! $product->is_active) {
-                throw ValidationException::withMessages(['cart' => 'Ada produk yang sudah tidak dijual. Hapus dari keranjang.']);
-            }
-
-            $tax = $product->taxRate;
-            $totals = LineTotals::compute($variant->price, $item['quantity'], $tax->rate_bp ?? 0, $tax->is_inclusive ?? false);
-
-            $lines[] = [
-                'product_id' => $product->id,
-                'product_variant_id' => $variant->id,
-                'product_name' => $product->name,
-                'variant_name' => $variant->name,
-                'sku' => $variant->sku,
-                'unit_price' => $variant->price,
-                'unit_cost' => $variant->cost,
-                'quantity' => $item['quantity'],
-                'tax_name' => $tax?->name,
-                'tax_rate_bp' => $tax->rate_bp ?? 0,
-                'tax_inclusive' => $tax->is_inclusive ?? false,
-                'line_subtotal' => $totals->subtotal,
-                'tax_amount' => $totals->tax,
-                'line_total' => $totals->total,
-                'note' => $item['note'],
-            ];
+        if ($discountId === null) {
+            return null;
         }
 
-        return $lines;
+        if (! $cashier->can('discount.apply')) {
+            throw ValidationException::withMessages(['cart' => 'Anda tidak memiliki izin memberi diskon.']);
+        }
+
+        $discount = Discount::query()->find($discountId);
+
+        if ($discount === null || ! $discount->isAvailableAt(CarbonImmutable::now())) {
+            throw ValidationException::withMessages(['cart' => 'Diskon tidak berlaku saat ini. Hapus diskon lalu bayar lagi.']);
+        }
+
+        return $discount;
     }
 }

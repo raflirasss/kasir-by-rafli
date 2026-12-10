@@ -33,6 +33,7 @@ class BranchController extends Controller
                 'address' => $branch->address,
                 'city' => $branch->city,
                 'timezone' => $branch->timezone,
+                'service_charge_bp' => $branch->service_charge_bp,
                 'is_main' => $branch->is_main,
                 'is_active' => $branch->is_active,
                 'can' => [

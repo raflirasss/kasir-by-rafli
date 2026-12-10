@@ -1,5 +1,6 @@
 <?php
 
+use App\Modules\Sales\Http\Controllers\HeldCartController;
 use App\Modules\Sales\Http\Controllers\OrderController;
 use App\Modules\Sales\Http\Controllers\PosController;
 use App\Modules\Sales\Http\Controllers\ShiftController;
@@ -8,6 +9,9 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth', 'verified', 'tenant'])->group(function () {
     Route::get('pos', [PosController::class, 'show'])->name('pos');
     Route::post('pos/checkout', [PosController::class, 'checkout'])->name('pos.checkout')->middleware('throttle:60,1');
+    Route::post('pos/held', [HeldCartController::class, 'store'])->name('pos.held.store');
+    Route::post('pos/held/{heldCart}/resume', [HeldCartController::class, 'resume'])->name('pos.held.resume')->whereUuid('heldCart');
+    Route::delete('pos/held/{heldCart}', [HeldCartController::class, 'destroy'])->name('pos.held.destroy')->whereUuid('heldCart');
 
     Route::get('shifts', [ShiftController::class, 'index'])->name('shifts.index');
     Route::post('shifts', [ShiftController::class, 'store'])->name('shifts.store');
