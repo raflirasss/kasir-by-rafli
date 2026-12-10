@@ -316,3 +316,28 @@ Public queue screen: `GET /queue/{token}` (40 letters and digits; 404 when
 unknown, replaced, or the branch does not use the kitchen display and queue
 numbers). `POST /restaurant/queue-display/rotate` (`restaurant.manage`)
 replaces the link.
+
+### 4.6 Reports — built (Phase 7, part 1)
+
+| Method | Path              | Purpose                                                              | Permission    |
+| ------ | ----------------- | -------------------------------------------------------------------- | ------------- |
+| GET    | `/reports`        | `from`, `to` (Y-m-d, local; at most 366 days), `branch` (optional)   | `report.view` |
+| GET    | `/reports/export` | Same, plus `type` = `daily` or `products`; CSV, audited, 20 a minute | `report.view` |
+
+A branch outside the member's access is 403; without `branch`, every
+branch the member may see. Definitions:
+
+- **Sale**: an order `completed`, counted on its business date. Open bills
+  and voided orders are not sales.
+- **Net sales** = grand total − tax (includes service charge and accepted
+  offline price differences).
+- **Refund**: on the local date it was made; its net part reduces revenue;
+  its cost comes back only when the goods were restocked.
+- **Cost of goods**: from the stock ledger at the time of sale; untracked
+  lines have none and are counted.
+- **Net revenue** = net sales − refunds (net); **gross profit** = net
+  revenue − cost of goods; **margin** = gross profit ÷ net revenue.
+- **Reconciliation**: payments (paid or later refunded) of the period's
+  sales − their grand total; should be 0.
+- **Products**: lines of sales not refunded; net = line total − line tax
+  (after discount, before service charge).

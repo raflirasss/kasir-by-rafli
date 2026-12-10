@@ -8,7 +8,8 @@ monolith with an Inertia + React front end.
 > complete; Phase 3 is done except QRIS, which waits for a QRIS provider
 > account. Phase 4 (offline sales) is complete; Phase 5 (inventory) is built
 > except production batches; Phase 6 (restaurant) is built except kitchen
-> stations.** There is no QRIS or reporting yet. See
+> stations; Phase 7 part 1 (reports) is built.** There is no QRIS,
+> customer loyalty or subscription billing yet. See
 > [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 
 ## What works today
@@ -43,6 +44,8 @@ monolith with an Inertia + React front end.
   transfers between branches with stock in transit
 - Restaurant: tables, takeaway or dine in, queue numbers, and a kitchen
   display that follows each order from new to collected
+- Reports: sales, refunds, payment methods, products, branches, cashiers,
+  net revenue and gross profit, reconciled with payments; CSV export
 - Live updates (Laravel Reverb) for the kitchen display, bills and the
   guest's order page, and a queue screen for customers; polling when the
   realtime relay is down

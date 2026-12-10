@@ -631,3 +631,30 @@ test('realtime: a sale appears on the kitchen display and the queue screen witho
     await till.close();
     await screen.close();
 });
+
+test("reports: today's sales reconcile with payments and download as CSV", async ({
+    page,
+}) => {
+    await signIn(page, 'demo@kasir.test');
+    await page.goto('/reports');
+    await expect(
+        page.getByRole('heading', { name: 'Laporan penjualan' }),
+    ).toBeVisible();
+
+    // Earlier tests sold today; the money received matches the sales.
+    await expect(page.locator('[data-test="reconciliation"]')).toContainText(
+        'Cocok',
+    );
+    const summary = page.getByRole('region', { name: 'Ringkasan' });
+    await expect(summary).toContainText('Pendapatan bersih');
+    await expect(summary).toContainText('Laba kotor');
+    await expect(
+        page.getByRole('cell', { name: /Teh Tarik/ }).first(),
+    ).toBeVisible();
+
+    const download = page.waitForEvent('download');
+    await page.getByRole('link', { name: 'CSV harian' }).click();
+    expect((await download).suggestedFilename()).toMatch(
+        /^laporan-harian-\d{8}-\d{8}\.csv$/,
+    );
+});

@@ -1,6 +1,11 @@
 import { Head, Link, usePage } from '@inertiajs/react';
 import {
     ArrowRight,
+    ChartColumn,
+    CloudOff,
+    Package,
+    ShoppingCart,
+    UtensilsCrossed,
     History,
     LockKeyhole,
     MapPin,
@@ -25,11 +30,37 @@ type Feature = {
 /** What works today. Upcoming modules are listed separately, labelled as such. */
 const available: Feature[] = [
     {
+        icon: ShoppingCart,
+        title: 'Kasir (POS)',
+        body: 'Tunai, kartu EDC, dan bayar campur; tahan keranjang, diskon, shift kas yang bisa direkonsiliasi.',
+        tone: 'sun',
+        span: 'md:col-span-2',
+    },
+    {
+        icon: CloudOff,
+        title: 'Mode offline',
+        body: 'Tetap jualan saat internet putus; transaksi dikirim otomatis saat online.',
+    },
+    {
+        icon: Package,
+        title: 'Produk & stok',
+        body: 'Stok berbasis buku besar, resep, pembelian dari supplier, dan transfer antar cabang.',
+    },
+    {
+        icon: UtensilsCrossed,
+        title: 'Restoran',
+        body: 'Meja, layar dapur, nomor antrian, tagihan, dan pesan lewat QR meja.',
+        tone: 'lilac',
+    },
+    {
+        icon: ChartColumn,
+        title: 'Laporan',
+        body: 'Penjualan, refund, metode bayar, produk terlaris, dan laba kotor; unduh CSV.',
+    },
+    {
         icon: MapPin,
         title: 'Multi-cabang',
         body: 'Kelola semua lokasi usaha dari satu akun. Pindah cabang dalam satu ketukan.',
-        tone: 'lilac',
-        span: 'md:col-span-2',
     },
     {
         icon: Users,
@@ -54,14 +85,7 @@ const available: Feature[] = [
     },
 ];
 
-const upcoming = [
-    'Kasir (POS)',
-    'Produk & stok',
-    'QRIS & pembayaran',
-    'Pesan lewat QR meja',
-    'Mode offline',
-    'Laporan',
-];
+const upcoming = ['QRIS', 'Pelanggan & poin', 'Paket langganan'];
 
 export default function Welcome() {
     const { auth } = usePage().props;
@@ -172,7 +196,7 @@ export default function Welcome() {
                                     ))}
                                 </ul>
                                 <p className="mt-4 text-sm opacity-70">
-                                    Belum tersedia. Fondasi di sebelah ini sudah
+                                    Belum tersedia. Fitur di bawah ini sudah
                                     bisa dipakai.
                                 </p>
                             </CardContent>

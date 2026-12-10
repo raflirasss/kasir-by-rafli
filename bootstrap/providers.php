@@ -6,6 +6,7 @@ use App\Modules\Branches\BranchesServiceProvider;
 use App\Modules\Catalog\CatalogServiceProvider;
 use App\Modules\Inventory\InventoryServiceProvider;
 use App\Modules\Onboarding\OnboardingServiceProvider;
+use App\Modules\Reports\ReportsServiceProvider;
 use App\Modules\Restaurant\RestaurantServiceProvider;
 use App\Modules\Sales\SalesServiceProvider;
 use App\Modules\Team\TeamServiceProvider;
@@ -28,4 +29,5 @@ return [
     SalesServiceProvider::class,
     InventoryServiceProvider::class,
     RestaurantServiceProvider::class,
+    ReportsServiceProvider::class,
 ];

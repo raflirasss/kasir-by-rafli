@@ -148,6 +148,15 @@ final class PermissionCatalog
                 ],
             ],
         ],
+        'report' => [
+            'label' => 'Laporan',
+            'permissions' => [
+                'report.view' => [
+                    'label' => 'Lihat laporan',
+                    'description' => 'Melihat dan mengunduh laporan penjualan, refund, metode pembayaran, produk, dan laba kotor cabang yang dapat diakses.',
+                ],
+            ],
+        ],
         'audit' => [
             'label' => 'Aktivitas',
             'permissions' => [
@@ -186,6 +195,7 @@ final class PermissionCatalog
                 'branch.view', 'member.view', 'member.invite', 'role.view', 'audit.view',
                 'catalog.view', 'catalog.manage', 'pos.use', 'discount.apply', 'order.view', 'order.void', 'order.refund', 'shift.view', 'shift.manage', 'offline.resolve',
                 'inventory.view', 'inventory.manage', 'purchasing.manage',
+                'report.view',
                 'restaurant.manage', 'kitchen.use',
             ],
         ],

@@ -6,6 +6,50 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Phase 7: Advanced SaaS, part 1 (reports)
+
+### Decisions
+
+1. **Phase 7 in three parts**: reports first (owners need them most and
+   they need no new data), then customers and loyalty, then plans and
+   entitlements.
+2. **Revenue without tax.** Tax is collected for the state; revenue and
+   profit exclude it. Gross totals including tax are shown alongside.
+3. **Refunds on the day they happen**, so a past day's report does not
+   change after the fact; cost comes back only for restocked goods.
+4. **Reconciliation is shown, never forced.** If payments and sales ever
+   differ, the report says by how much.
+5. **SQL aggregates in PostgreSQL** (one query per figure, all bound
+   parameters) rather than loading orders into PHP.
+6. **Cost honesty**: untracked items have no cost; the report counts them
+   and marks the products, because profit is overstated by them.
+
+### Problems found
+
+- The home page still listed POS, stock, QR ordering, offline mode and
+  reports as "not available"; updated to what is built.
+- Pest helper `sell()` clashed with another test file; renamed.
+- Larastan cannot type raw SQL rows; rows are converted to integer arrays.
+- A zero shown as "Rp -0" for discounts and cost; fixed.
+
+### Verified
+
+- Pest 290 passed (2444 assertions), including `SalesReportTest` (5 tests:
+  a day with sales, a void, an open bill and a restocked refund gives the
+  exact summary and reconciles; breakdowns add up to the summary; empty
+  and invalid ranges; cashier, other branch and other business refused;
+  CSV with a formula product name stays text).
+- PHPStan 0; TypeScript, lint and build pass; Playwright 10/10.
+- Browser (dev database): report with reconciliation "Cocok", chart,
+  breakdown; home page.
+
+### Not verified
+
+- Very large data sets (query plans at tens of thousands of orders) —
+  Phase 8 load test.
+
+---
+
 ## 2026-12-10 — Phase 6: Restaurant, part 3 (realtime, queue screen)
 
 ### Decisions

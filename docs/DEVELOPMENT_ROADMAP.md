@@ -4,7 +4,7 @@ The platform is built in eight phases. A phase is finished only when its exit
 criteria are met and its tests are green; the next major phase does not start
 while critical tests of the current one fail.
 
-**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) complete except kitchen stations and per-item status. Phase 7 (advanced SaaS) is next.**
+**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) complete except kitchen stations and per-item status. Phase 7 (advanced SaaS) part 1 (reports) built; part 2 (customers and loyalty) is next.**
 
 ## Phase summary
 
@@ -466,6 +466,41 @@ entitlements, multi-branch management.
 Exit criteria: entitlements enforce branch/employee/terminal limits; reports
 reconcile with orders and payments; revenue and profit are reported
 separately; subscription billing is isolated from POS payments.
+
+Built in three parts: 1 reports, 2 customers and loyalty, 3 subscription
+plans and entitlements.
+
+### Part 1 built (2026-12-10) — reports
+
+- [x] Sales report for a date range and branch (or all branches the member
+      may see): sales, discounts, service charge, tax, net sales (without
+      tax), refunds on the day they were made, net revenue, cost of goods
+      from the stock ledger, gross profit and margin, shown separately
+- [x] Reconciliation: payments received for the period's sales against
+      their total, with any difference shown
+- [x] Voids of paid sales and open bills listed apart, not counted
+- [x] Per day (chart and table), per payment method, top products (with a
+      mark when cost is incomplete), per branch, per cashier
+- [x] CSV exports (daily, products), Excel-friendly, safe against formulas
+      in product names; downloads are audited
+- [x] Permission `report.view` (owner, admin, manager)
+- [x] Home page lists what is built and what is not (it still showed the
+      POS, stock, QR ordering and offline as "not available")
+
+Checks: Pest 290 passed (2444 assertions; new `SalesReportTest`, 5 tests),
+PHPStan 0, TypeScript/lint/build pass, Playwright 10/10. Chart colour
+validated (light and dark) with the dataviz palette checker.
+
+### Part 2 (next) — customers and loyalty
+
+- [ ] Customer records (consent and purpose per UU PDP, export/delete on
+      request), attach to a sale, history
+- [ ] Points earned and redeemed through a ledger
+
+### Part 3 — plans and entitlements
+
+- [ ] Plans with limits (branches, members, devices), enforced on the
+      server; subscription billing kept apart from POS payments
 
 ## Phase 8 — Production readiness
 

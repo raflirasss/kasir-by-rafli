@@ -315,6 +315,18 @@ The first routes without an account. Threats and answers:
 - **Queue screen link**: random 40-character token, hashed, replaceable;
   shows queue numbers only (no names, items or amounts).
 
+## 8e. Reports — built (Phase 7, part 1)
+
+- `report.view` only; branches limited to the member's access (an
+  explicit other branch is 403, never widened); the tenant is filtered in
+  every query on top of Row Level Security.
+- Raw SQL uses bound parameters only; branch ids become placeholders.
+- CSV exports: values starting with `=`, `+`, `-`, `@`, tab or carriage
+  return are prefixed with `'` so spreadsheets do not run them (CSV
+  injection through product or member names). Exports are audited
+  (`report.exported`) and rate limited.
+- No customer personal data is in the reports.
+
 ## 9. Audit logging — built (Phase 1)
 
 - State-changing actions write an `audit_logs` row in the same transaction

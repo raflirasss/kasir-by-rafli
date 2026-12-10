@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import {
+    ChartColumn,
     Boxes,
     Building2,
     CloudAlert,
@@ -40,6 +41,7 @@ import { index as offlineConflicts } from '@/routes/offline-conflicts';
 import { index as products } from '@/routes/catalog/products';
 import { index as openOrders } from '@/routes/open-orders';
 import { index as orders } from '@/routes/orders';
+import { index as reports } from '@/routes/reports';
 import { index as shifts } from '@/routes/shifts';
 import { index as activity } from '@/routes/activity';
 import { index as branches } from '@/routes/branches';
@@ -62,6 +64,12 @@ const navItems: NavItem[] = [
         href: orders(),
         icon: ReceiptText,
         permission: 'order.view',
+    },
+    {
+        title: 'Laporan',
+        href: reports(),
+        icon: ChartColumn,
+        permission: 'report.view',
     },
     {
         title: 'Shift',
