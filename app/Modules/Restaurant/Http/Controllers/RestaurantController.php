@@ -7,6 +7,7 @@ use App\Modules\Audit\Support\AuditLogger;
 use App\Modules\Branches\Models\Branch;
 use App\Modules\Branches\Support\BranchContext;
 use App\Modules\Restaurant\Models\DiningTable;
+use App\Modules\Restaurant\Support\QueueDisplay;
 use App\Modules\Restaurant\Support\TableQr;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,7 +25,7 @@ class RestaurantController extends Controller
 {
     public function __construct(private readonly TableQr $qr) {}
 
-    public function index(BranchContext $branches): Response
+    public function index(BranchContext $branches, QueueDisplay $display): Response
     {
         Gate::authorize('restaurant.manage');
         $branch = $this->branch($branches);
@@ -37,6 +38,7 @@ class RestaurantController extends Controller
                 'queue_reset' => $branch->queue_reset,
                 'qr_ordering_enabled' => $branch->qr_ordering_enabled,
             ],
+            'queue_display_url' => $branch->queue_enabled && $branch->kitchen_enabled ? $display->url($display->token($branch)) : null,
             'tables' => DiningTable::query()
                 ->where('branch_id', $branch->id)
                 ->orderBy('sort_order')

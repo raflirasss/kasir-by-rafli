@@ -2,6 +2,7 @@
 
 use App\Modules\Restaurant\Http\Controllers\GuestOrderController;
 use App\Modules\Restaurant\Http\Controllers\KitchenController;
+use App\Modules\Restaurant\Http\Controllers\QueueDisplayController;
 use App\Modules\Restaurant\Http\Controllers\RestaurantController;
 use App\Modules\Restaurant\Http\Middleware\ResolveGuestTable;
 use Illuminate\Support\Facades\Route;
@@ -14,6 +15,7 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function () {
         Route::patch('tables/{table}', [RestaurantController::class, 'updateTable'])->name('tables.update')->whereUuid('table');
         Route::delete('tables/{table}', [RestaurantController::class, 'destroyTable'])->name('tables.destroy')->whereUuid('table');
         Route::get('qr', [RestaurantController::class, 'qr'])->name('qr');
+        Route::post('queue-display/rotate', [QueueDisplayController::class, 'rotate'])->name('queue-display.rotate');
         Route::post('tables/{table}/rotate-qr', [RestaurantController::class, 'rotateQr'])->name('tables.rotate')->whereUuid('table');
     });
 
@@ -28,3 +30,9 @@ Route::prefix('t/{token}')->name('guest.')->middleware(['throttle:guest-view', R
     Route::post('orders', [GuestOrderController::class, 'store'])->name('orders.store')->middleware('throttle:guest-order');
     Route::get('orders/{ref}', [GuestOrderController::class, 'show'])->name('order')->where('ref', '[A-Za-z0-9]{24}');
 });
+
+// Public: the queue screen facing customers, opened with the branch's secret link.
+Route::get('queue/{token}', [QueueDisplayController::class, 'show'])
+    ->name('queue-display.show')
+    ->where('token', '[A-Za-z0-9]{40}')
+    ->middleware('throttle:guest-view');

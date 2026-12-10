@@ -1,4 +1,4 @@
-import { Head, Link, router, usePoll } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import {
     Banknote,
     Check,
@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/dialog';
 import { firstError } from '@/lib/errors';
 import { formatRupiah } from '@/lib/money';
+import { useLiveReload } from '@/lib/realtime';
 import { cn } from '@/lib/utils';
 import { pos } from '@/routes';
 import { receipt } from '@/routes/orders';
@@ -84,7 +85,15 @@ export default function OpenOrders({
     orders,
     now,
 }: Props) {
-    usePoll(10000, { only: ['orders', 'now'] });
+    const tenantId = usePage().props.tenancy.tenant?.id;
+    const live = useLiveReload({
+        channel: tenantId
+            ? `tenant.${tenantId}.branch.${branch.id}.orders`
+            : null,
+        event: 'orders.changed',
+        only: ['orders', 'now'],
+        privateChannel: true,
+    });
 
     const [paying, setPaying] = useState<OpenOrder | null>(null);
     const [cancelling, setCancelling] = useState<OpenOrder | null>(null);
@@ -135,7 +144,7 @@ export default function OpenOrders({
             <div className="grid gap-6 p-4 md:p-6">
                 <PageHeader
                     title={`Tagihan terbuka · ${branch.name}`}
-                    description="Pesanan yang sudah dibuat tapi belum dibayar. Diperbarui otomatis tiap 10 detik."
+                    description={`Pesanan yang sudah dibuat tapi belum dibayar. ${live ? 'Diperbarui langsung.' : 'Diperbarui otomatis tiap 10 detik.'}`}
                 >
                     <Button asChild variant="outline">
                         <Link href={pos()}>Kembali ke kasir</Link>

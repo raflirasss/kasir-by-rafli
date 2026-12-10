@@ -71,6 +71,7 @@ final class AuditLogger
         'table.updated' => 'Meja diperbarui',
         'table.archived' => 'Meja dihapus',
         'table.qr_rotated' => 'QR meja diganti',
+        'queue_display.rotated' => 'Link layar antrian diganti',
         'order.opened' => 'Tagihan dibuka',
         'order.settled' => 'Tagihan dibayar',
         'order.cancelled' => 'Tagihan dibatalkan',

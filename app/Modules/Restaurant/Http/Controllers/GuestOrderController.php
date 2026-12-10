@@ -16,6 +16,7 @@ use App\Modules\Sales\Support\LineTotals;
 use App\Modules\Sales\Support\OrderBuilder;
 use App\Modules\Sales\Support\OrderLines;
 use App\Modules\Tenancy\Support\TenantContext;
+use App\Support\Realtime;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -135,6 +136,7 @@ class GuestOrderController extends Controller
 
         return Inertia::render('guest/order', [
             'token' => $token,
+            'channel' => 'guest-order.'.Realtime::guestOrderKey((string) $order->public_ref),
             'business' => $context->requireTenant()->name,
             'branch' => $branch->name,
             'table' => $table->name,

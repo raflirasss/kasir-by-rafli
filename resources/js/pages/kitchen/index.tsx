@@ -1,4 +1,4 @@
-import { Head, Link, router, usePoll } from '@inertiajs/react';
+import { Head, Link, router, usePage } from '@inertiajs/react';
 import { ChefHat, CookingPot, Settings } from 'lucide-react';
 import { useState } from 'react';
 import { EmptyState } from '@/components/empty-state';
@@ -6,6 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { usePermissions } from '@/hooks/use-permissions';
 import { firstError } from '@/lib/errors';
+import { useLiveReload } from '@/lib/realtime';
 import { cn } from '@/lib/utils';
 import { advance, index } from '@/routes/kitchen';
 import { index as restaurant } from '@/routes/restaurant';
@@ -63,7 +64,16 @@ export default function Kitchen({ branch, enabled, tickets, now }: Props) {
     const [busy, setBusy] = useState<string | null>(null);
     const [error, setError] = useState<string>();
 
-    usePoll(5000, { only: ['tickets', 'now', 'enabled'] });
+    const tenantId = usePage().props.tenancy.tenant?.id;
+    const live = useLiveReload({
+        channel: tenantId
+            ? `tenant.${tenantId}.branch.${branch.id}.kitchen`
+            : null,
+        event: 'kitchen.changed',
+        only: ['tickets', 'now', 'enabled'],
+        privateChannel: true,
+        fallbackMs: 5_000,
+    });
 
     const minutes = (from: string) =>
         Math.max(0, Math.floor((Date.parse(now) - Date.parse(from)) / 60_000));
@@ -97,7 +107,7 @@ export default function Kitchen({ branch, enabled, tickets, now }: Props) {
                             Dapur · {branch.name}
                         </h1>
                         <p className="text-sm text-muted-foreground">
-                            Diperbarui otomatis tiap 5 detik.{' '}
+                            <LiveNote live={live} seconds={5} />{' '}
                             {served.length > 0 &&
                                 `${served.length} pesanan selesai dalam 30 menit terakhir.`}
                         </p>
@@ -265,6 +275,14 @@ export default function Kitchen({ branch, enabled, tickets, now }: Props) {
                 )}
             </div>
         </>
+    );
+}
+
+function LiveNote({ live, seconds }: { live: boolean; seconds: number }) {
+    return live ? (
+        <span>Diperbarui langsung.</span>
+    ) : (
+        <span>Diperbarui otomatis tiap {seconds} detik.</span>
     );
 }
 

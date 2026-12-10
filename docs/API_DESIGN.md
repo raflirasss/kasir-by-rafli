@@ -299,11 +299,20 @@ orders per table.
   `expected_total`. Any ids for table, branch or tenant are ignored.
 - `GET /t/{token}/orders/{ref}` — status of an order of that table only.
 
-### 4.5 Realtime channels — PLANNED (Phase 6)
+### 4.5 Realtime channels — built (Phase 6, part 3)
 
-Private Reverb channels, authorised with the same permission checks:
+Laravel Reverb (Pusher protocol). `POST /broadcasting/auth` runs with
+`web`, `auth` and `tenant` middleware. Every message is empty: it only means
+"reload what you show".
 
-- `tenant.{tenantId}.branch.{branchId}.kitchen`
-- `tenant.{tenantId}.branch.{branchId}.queue`
-- `tenant.{tenantId}.branch.{branchId}.orders`
-- A public, read-only queue display channel per branch using an opaque key.
+| Channel                                       | Kind    | Event             | Who may listen                                                   |
+| --------------------------------------------- | ------- | ----------------- | ---------------------------------------------------------------- |
+| `tenant.{tenantId}.branch.{branchId}.kitchen` | private | `kitchen.changed` | session tenant = `tenantId`, branch access, `kitchen.use`        |
+| `tenant.{tenantId}.branch.{branchId}.orders`  | private | `orders.changed`  | same, with `pos.use`                                             |
+| `queue.{key}`                                 | public  | `queue.changed`   | the queue screen; `key` = HMAC of the branch id with the app key |
+| `guest-order.{key}`                           | public  | `order.changed`   | the guest's status page; `key` = HMAC of the order's reference   |
+
+Public queue screen: `GET /queue/{token}` (40 letters and digits; 404 when
+unknown, replaced, or the branch does not use the kitchen display and queue
+numbers). `POST /restaurant/queue-display/rotate` (`restaurant.manage`)
+replaces the link.

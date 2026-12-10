@@ -1,6 +1,7 @@
-import { Head, Link, usePoll } from '@inertiajs/react';
+import { Head, Link } from '@inertiajs/react';
 import { ArrowLeft, Check } from 'lucide-react';
 import { formatRupiah } from '@/lib/money';
+import { useLiveReload } from '@/lib/realtime';
 import { cn } from '@/lib/utils';
 import { menu } from '@/routes/guest';
 
@@ -15,6 +16,8 @@ type State =
 
 type Props = {
     token: string;
+    /** Public channel that only says "look again". */
+    channel: string;
     business: string;
     branch: string;
     table: string;
@@ -53,12 +56,13 @@ const ORDER: State[] = ['waiting', 'confirmed', 'preparing', 'ready', 'served'];
  */
 export default function GuestOrder({
     token,
+    channel,
     business,
     branch,
     table,
     order,
 }: Props) {
-    usePoll(10000, { only: ['order'] });
+    useLiveReload({ channel, event: 'order.changed', only: ['order'] });
 
     const reached = ORDER.indexOf(order.state);
     const finished = order.state === 'paid' || order.state === 'cancelled';

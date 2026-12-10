@@ -550,3 +550,84 @@ test('a guest orders from the table QR code; the cashier accepts it and takes th
     );
     await phone.close();
 });
+
+test('realtime: a sale appears on the kitchen display and the queue screen without a reload', async ({
+    page,
+    browser,
+}) => {
+    await signIn(page, 'demo@kasir.test');
+
+    // The queue screen facing customers, opened with the branch's link.
+    await page.goto('/restaurant');
+    const queueUrl =
+        (await page
+            .locator('[data-test="queue-display-link"]')
+            .getAttribute('href')) ?? '';
+    const screen = await browser.newPage();
+    await screen.goto(queueUrl);
+    await expect(
+        screen.getByRole('heading', { name: /Antrian · Pusat/ }),
+    ).toBeVisible();
+
+    await page.goto('/kitchen');
+    await expect(page.getByText('Diperbarui langsung.')).toBeVisible({
+        timeout: 10_000,
+    });
+
+    // The till, on another device with the same account.
+    const till = await browser.newContext();
+    const register = await till.newPage();
+    await signIn(register, 'demo@kasir.test');
+    await register.goto('/pos');
+    const switcher = register.locator('[data-test="branch-switcher"]');
+    if (!((await switcher.textContent()) ?? '').includes('Pusat')) {
+        await switcher.click();
+        await register.getByRole('menuitem', { name: /Pusat/ }).click();
+        await expect(switcher).toContainText('Pusat');
+    }
+    const opening = register.getByLabel('Modal awal di laci');
+    if (await opening.isVisible()) {
+        await opening.fill('0');
+        await register.getByRole('button', { name: 'Mulai shift' }).click();
+    }
+    await register.getByRole('button', { name: /Teh Tarik/ }).click();
+    await register.keyboard.press('F2');
+    await register
+        .getByRole('dialog')
+        .getByLabel('Uang diterima')
+        .fill('20000');
+    await register
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Terima pembayaran' })
+        .click();
+    const queue = (
+        (await register.locator('[data-test="queue-number"]').textContent()) ??
+        ''
+    ).trim();
+    expect(queue).not.toBe('');
+
+    // Faster than the 5-second fallback poll: pushed, not polled.
+    await expect(
+        page
+            .getByRole('region', { name: 'Baru' })
+            .getByRole('article', { name: `Pesanan ${queue}` }),
+    ).toBeVisible({ timeout: 3_000 });
+    await expect(
+        screen
+            .getByRole('region', { name: 'Sedang dibuat' })
+            .getByText(queue, { exact: true }),
+    ).toBeVisible({ timeout: 3_000 });
+
+    // Ready in the kitchen: the customer sees it under "Silakan ambil".
+    const ticket = page.getByRole('article', { name: `Pesanan ${queue}` });
+    await ticket.getByRole('button', { name: 'Mulai buat' }).click();
+    await ticket.getByRole('button', { name: 'Siap' }).click();
+    await expect(
+        screen
+            .getByRole('region', { name: 'Silakan ambil' })
+            .getByText(queue, { exact: true }),
+    ).toBeVisible({ timeout: 3_000 });
+
+    await till.close();
+    await screen.close();
+});

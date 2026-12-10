@@ -291,6 +291,30 @@ The first routes without an account. Threats and answers:
   branch list or tenant data is shared to the page; guest names are kept
   only on the order (UU PDP: purpose-limited, entered by the guest).
 
+## 8d. Realtime — built (Phase 6, part 3)
+
+- **Nothing sensitive travels over the socket.** Messages are empty
+  signals; each screen reloads its data through its normal page request,
+  which applies tenant, branch and permission checks. A leaked or misrouted
+  signal reveals only that something changed.
+- **Private channels** are authorised by Laravel against the session's
+  tenant (not the tenant in the channel name), the member's branch access
+  and the permission (`kitchen.use` for the kitchen, `pos.use` for bills).
+  Tests cover another tenant, another branch, a missing permission and a
+  signed-out request.
+- **Public channels** (queue screen, guest order page) are named by an
+  HMAC with the app key, so they cannot be derived from ids; they also
+  carry no data.
+- **Clients cannot publish** (`accept_client_events_from = none`).
+- **Availability**: signals are sent after commit with a 2 s timeout; a
+  relay failure is logged and the sale still completes. Screens fall back
+  to polling.
+- **Secrets**: `REVERB_APP_SECRET` stays on the server; only the app key
+  (public by design in the Pusher protocol), host and port reach the
+  browser through `VITE_REVERB_*`.
+- **Queue screen link**: random 40-character token, hashed, replaceable;
+  shows queue numbers only (no names, items or amounts).
+
 ## 9. Audit logging — built (Phase 1)
 
 - State-changing actions write an `audit_logs` row in the same transaction

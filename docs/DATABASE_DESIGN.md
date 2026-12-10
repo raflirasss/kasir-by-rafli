@@ -337,6 +337,12 @@ Migration `2026_12_17_000001`.
 | `branches.qr_ordering_enabled`                                       | default off                                                                                                                                     |
 | `dining_tables.qr_token_hash`, `qr_token_encrypted`, `qr_rotated_at` | SHA-256 of the token (unique, for lookup) and the token encrypted with the app key                                                              |
 
+## Part A9 — Phase 6 schema, part 3 (queue display)
+
+Migration `2026_12_18_000001`: `branches.queue_display_hash` (SHA-256 of the
+secret link token, unique), `queue_display_encrypted` (the token, encrypted
+with the app key), `queue_display_rotated_at`. Realtime adds no tables.
+
 ## Part B — Later phases (conceptual, reviewed, not yet migrated)
 
 All tables below carry `id`, `tenant_id`, timestamps, and RLS unless noted.

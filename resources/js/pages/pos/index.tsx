@@ -56,6 +56,7 @@ import { cacheCashierPage } from '@/lib/pwa';
 import { cn } from '@/lib/utils';
 import { pos } from '@/routes';
 import { receipt } from '@/routes/orders';
+import { useLiveReload } from '@/lib/realtime';
 import { index as openOrdersIndex } from '@/routes/open-orders';
 import { checkout } from '@/routes/pos';
 import { store as storeBill } from '@/routes/pos/bills';
@@ -716,6 +717,17 @@ function Register({
     discounts: Discount[];
 }) {
     const cart = useCart(branch.id);
+    const tenantId = usePage().props.tenancy.tenant?.id;
+    useLiveReload({
+        channel: tenantId
+            ? `tenant.${tenantId}.branch.${branch.id}.orders`
+            : null,
+        event: 'orders.changed',
+        only: ['open_orders'],
+        privateChannel: true,
+        fallbackMs: 30_000,
+        safetyMs: 120_000,
+    });
     const userId = String(usePage().props.auth.user.id);
     const offline = useOfflineSales(userId);
     const [query, setQuery] = useState('');

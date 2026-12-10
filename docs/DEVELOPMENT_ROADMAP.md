@@ -4,7 +4,7 @@ The platform is built in eight phases. A phase is finished only when its exit
 criteria are met and its tests are green; the next major phase does not start
 while critical tests of the current one fail.
 
-**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) parts 1 and 2 built; part 3 (realtime with Reverb, public queue display) is next.**
+**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) complete except kitchen stations and per-item status. Phase 7 (advanced SaaS) is next.**
 
 ## Phase summary
 
@@ -430,11 +430,33 @@ phone ordering from table A2, the cashier accepting and taking the money,
 the guest seeing "Lunas"). Browser: QR switched on, QR card printed,
 guest menu with sizes on a phone, order sent, accepted at the till.
 
-### Part 3 (next)
+### Part 3 built (2026-12-10)
 
-- [ ] Realtime with Laravel Reverb (private channels per tenant and branch)
-      replacing polling; public queue display screen with an opaque key
-- [ ] Kitchen stations, per-item status
+- [x] Realtime with Laravel Reverb: private channels
+      `tenant.{t}.branch.{b}.kitchen` (`kitchen.use`) and `.orders`
+      (`pos.use`), authorised against the session's tenant, branch access
+      and permission; messages carry no data, screens reload their own
+      authorised props
+- [x] Kitchen display, bills page, the till's bills badge and the guest's
+      order page update at once; they fall back to polling when the relay
+      is unreachable (5–30 s) and say which mode they are in
+- [x] Sent after commit, once per channel per request; a relay failure is
+      logged and never fails a sale (2 s timeout)
+- [x] Public queue display (`/queue/{token}`) for a screen facing
+      customers: numbers being made and ready to collect, nothing else;
+      secret link per branch, hashed and replaceable
+- [x] Clients cannot send messages to each other (`accept_client_events_from`
+      = none)
+
+Checks: Pest 285 passed (2267 assertions; new `RealtimeTest`, 5 tests),
+PHPStan 0, TypeScript/lint/build pass, Playwright 9/9 (adds a sale showing
+on the kitchen display and the queue screen in under 3 s, faster than the
+fallback poll, with a real Reverb relay). Browser: kitchen display
+"Diperbarui langsung.", queue screen connected.
+
+### Later (not in Phase 6)
+
+- [ ] Kitchen stations (bar, kitchen) and per-item status
 
 ## Phase 7 — Advanced SaaS
 

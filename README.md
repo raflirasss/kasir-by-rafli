@@ -7,8 +7,8 @@ monolith with an Inertia + React front end.
 > **Status (2026-12-10): Phases 1 (Foundation) and 2 (Core POS) are
 > complete; Phase 3 is done except QRIS, which waits for a QRIS provider
 > account. Phase 4 (offline sales) is complete; Phase 5 (inventory) is built
-> except production batches; Phase 6 (restaurant) parts 1–2 are built.**
-> There is no QRIS, realtime push or reporting yet. See
+> except production batches; Phase 6 (restaurant) is built except kitchen
+> stations.** There is no QRIS or reporting yet. See
 > [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 
 ## What works today
@@ -43,6 +43,9 @@ monolith with an Inertia + React front end.
   transfers between branches with stock in transit
 - Restaurant: tables, takeaway or dine in, queue numbers, and a kitchen
   display that follows each order from new to collected
+- Live updates (Laravel Reverb) for the kitchen display, bills and the
+  guest's order page, and a queue screen for customers; polling when the
+  realtime relay is down
 - Bills paid later, and ordering from a QR code on the table (guests order
   on their phone, staff accept, payment at the till)
 - Hold and resume carts, modifiers (e.g. sugar level, extra shot),
@@ -146,6 +149,7 @@ Not connected yet (no credentials were provided). When connecting:
 | `npm run build`                | Production build                                                                                                                 |
 | `php artisan tenancy:doctor`   | Verify Row Level Security against the configured database                                                                        |
 | `php artisan permissions:sync` | Mirror the permission catalog into the database                                                                                  |
+| `php artisan reverb:start`     | Realtime relay on port 8080 (needs `REVERB_*` in `.env`; screens fall back to polling without it)                                |
 
 ## Layout
 

@@ -6,6 +6,58 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Phase 6: Restaurant, part 3 (realtime, queue screen)
+
+### Decisions
+
+1. **Signals, not data, over the socket.** A message only says "look
+   again"; the page reloads its props through the normal request. One set
+   of access checks (the page's) instead of a second one for socket
+   payloads, and nothing leaks if a signal goes astray.
+2. **Polling stays as the safety net** (5 s kitchen and queue screen, 10 s
+   bills and guest page, 30 s the till's badge; 60–120 s while connected,
+   in case a message is missed). The relay is optional infrastructure, not
+   a dependency of selling.
+3. **Model events trigger the signals** (kitchen ticket saved, open order
+   saved), so every path (till, offline sync, QR, kitchen, void) is
+   covered without each action remembering to send.
+4. **Synchronous send after commit with a 2 s timeout** rather than a
+   queued job: no queue worker needed for a small shop, and a down relay
+   costs at most one failed connection attempt (refused at once locally).
+5. **Kitchen stations and per-item status are deferred**; small shops in
+   scope work an order at a time.
+
+### Problems found
+
+- Ambiguous `branch_id` in the queue screen query (join with orders);
+  columns qualified.
+- In tests the broadcaster is `null`, so channel rules registered at boot
+  were attached to it; the channel-auth test re-registers them after
+  switching to Reverb.
+- The new E2E test depended on earlier tests' shift and branch; made
+  self-sufficient.
+- `composer` is not on PATH in tool shells; the phar is used (see memory).
+
+### Verified
+
+- Pest 285 passed (2267 assertions), including `RealtimeTest` (5 tests:
+  the right channels after a sale, a ticket move and a guest order, none
+  for a refused sale; a sale succeeds with the relay down and a warning is
+  logged; channel authorisation per tenant, branch, permission and sign-in;
+  queue screen numbers only, link replacement, switched off, unknown).
+- PHPStan 0; TypeScript, lint and build pass; tenancy doctor passes.
+- Playwright 9/9 with a real Reverb relay: a sale on a second device shows
+  on the kitchen display and the queue screen within 3 s.
+- Browser (dev database, relay running): kitchen display "Diperbarui
+  langsung.", queue screen connected (green dot) with numbers 1 and 2.
+
+### Not verified
+
+- Reverb behind TLS / a reverse proxy, and with several app servers
+  (needs Redis scaling) — Phase 8 deployment.
+
+---
+
 ## 2026-12-10 — Phase 6: Restaurant, part 2 (open bills, QR table ordering)
 
 ### Decisions

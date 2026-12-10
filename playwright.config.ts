@@ -24,17 +24,27 @@ export default defineConfig({
         screenshot: 'only-on-failure',
     },
     projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-    webServer: {
-        // --no-reload passes the environment below through to the server.
-        command: `php artisan migrate:fresh --seed --force --no-interaction && php artisan serve --host=127.0.0.1 --port=${port} --no-reload`,
-        url: `${baseURL}/login`,
-        reuseExistingServer: false,
-        timeout: 180_000,
-        env: {
-            APP_ENV: 'local',
-            APP_URL: baseURL,
-            DB_DATABASE: process.env.E2E_DB_DATABASE ?? 'kasir_e2e',
-            MAIL_MAILER: 'array',
+    webServer: [
+        {
+            // --no-reload passes the environment below through to the server.
+            command: `php artisan migrate:fresh --seed --force --no-interaction && php artisan serve --host=127.0.0.1 --port=${port} --no-reload`,
+            url: `${baseURL}/login`,
+            reuseExistingServer: false,
+            timeout: 180_000,
+            env: {
+                APP_ENV: 'local',
+                APP_URL: baseURL,
+                DB_DATABASE: process.env.E2E_DB_DATABASE ?? 'kasir_e2e',
+                MAIL_MAILER: 'array',
+            },
         },
-    },
+        {
+            // Realtime relay (Laravel Reverb) on the port the built pages
+            // use (VITE_REVERB_PORT); a dev relay already running is reused.
+            command: 'php artisan reverb:start --no-interaction',
+            port: Number(process.env.REVERB_PORT ?? 8080),
+            reuseExistingServer: true,
+            timeout: 60_000,
+        },
+    ],
 });

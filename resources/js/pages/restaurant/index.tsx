@@ -1,5 +1,6 @@
 import { Head, Link, router, useForm } from '@inertiajs/react';
 import {
+    MonitorPlay,
     Pencil,
     Plus,
     QrCode,
@@ -35,6 +36,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { firstError } from '@/lib/errors';
 import { index, qr, settings as saveSettings } from '@/routes/restaurant';
+import { rotate as rotateDisplay } from '@/routes/restaurant/queue-display';
 import { destroy, rotate, store, update } from '@/routes/restaurant/tables';
 
 type Table = {
@@ -55,9 +57,15 @@ type Props = {
         qr_ordering_enabled: boolean;
     };
     tables: Table[];
+    queue_display_url: string | null;
 };
 
-export default function Restaurant({ branch, settings, tables }: Props) {
+export default function Restaurant({
+    branch,
+    settings,
+    tables,
+    queue_display_url,
+}: Props) {
     const form = useForm(settings);
     const [editing, setEditing] = useState<Table | 'new' | null>(null);
     const [removing, setRemoving] = useState<Table | null>(null);
@@ -65,6 +73,7 @@ export default function Restaurant({ branch, settings, tables }: Props) {
     const [removeError, setRemoveError] = useState<string>();
     const [rotating, setRotating] = useState<Table | null>(null);
     const [rotateBusy, setRotateBusy] = useState(false);
+    const [rotatingDisplay, setRotatingDisplay] = useState(false);
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -184,6 +193,39 @@ export default function Restaurant({ branch, settings, tables }: Props) {
                     </CardContent>
                 </Card>
 
+                {queue_display_url && (
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>Layar antrian</CardTitle>
+                            <CardDescription>
+                                Buka link ini di TV atau tablet yang menghadap
+                                pelanggan. Hanya nomor antrian yang tampil.
+                                Jangan bagikan link ini; ganti jika bocor.
+                            </CardDescription>
+                        </CardHeader>
+                        <CardContent className="flex flex-wrap items-center gap-2">
+                            <Button asChild variant="outline">
+                                <a
+                                    href={queue_display_url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    data-test="queue-display-link"
+                                >
+                                    <MonitorPlay />
+                                    Buka layar antrian
+                                </a>
+                            </Button>
+                            <Button
+                                variant="ghost"
+                                onClick={() => setRotatingDisplay(true)}
+                            >
+                                <RefreshCw />
+                                Ganti link
+                            </Button>
+                        </CardContent>
+                    </Card>
+                )}
+
                 <Card>
                     <CardHeader className="flex flex-row items-start justify-between gap-3">
                         <div>
@@ -286,6 +328,26 @@ export default function Restaurant({ branch, settings, tables }: Props) {
                     onClose={() => setEditing(null)}
                 />
             )}
+            <ConfirmDialog
+                open={rotatingDisplay}
+                onOpenChange={setRotatingDisplay}
+                title="Ganti link layar antrian?"
+                description="Layar yang membuka link lama berhenti diperbarui. Buka link baru di layar setelahnya."
+                confirmLabel="Ganti link"
+                processing={rotateBusy}
+                onConfirm={() =>
+                    router.post(
+                        rotateDisplay.url(),
+                        {},
+                        {
+                            preserveScroll: true,
+                            onStart: () => setRotateBusy(true),
+                            onFinish: () => setRotateBusy(false),
+                            onSuccess: () => setRotatingDisplay(false),
+                        },
+                    )
+                }
+            />
             <ConfirmDialog
                 open={rotating !== null}
                 onOpenChange={(open) => !open && setRotating(null)}

@@ -4,6 +4,7 @@ namespace App\Modules\Branches\Models;
 
 use App\Modules\Tenancy\Concerns\BelongsToTenant;
 use App\Modules\Tenancy\Models\TenantUser;
+use Carbon\CarbonImmutable;
 use Database\Factories\BranchFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
@@ -28,12 +29,17 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property bool $queue_enabled Orders get a queue number.
  * @property string $queue_reset daily | shift
  * @property bool $qr_ordering_enabled Guests may order from table QR codes.
+ * @property string|null $queue_display_hash
+ * @property string|null $queue_display_encrypted
+ * @property CarbonImmutable|null $queue_display_rotated_at
  */
 #[Fillable(['name', 'code', 'phone', 'address', 'city', 'timezone', 'service_charge_bp'])]
 class Branch extends Model
 {
     /** @use HasFactory<BranchFactory> */
     use BelongsToTenant, HasFactory, HasUuids, SoftDeletes;
+
+    protected $hidden = ['queue_display_hash', 'queue_display_encrypted'];
 
     protected $attributes = [
         'is_main' => false,
@@ -57,6 +63,7 @@ class Branch extends Model
             'kitchen_enabled' => 'boolean',
             'queue_enabled' => 'boolean',
             'qr_ordering_enabled' => 'boolean',
+            'queue_display_rotated_at' => 'immutable_datetime',
         ];
     }
 
