@@ -1,0 +1,278 @@
+# Security — Kasir by Rafli
+
+Status labels used in this document:
+
+- **built** — exists in the codebase now.
+- **built (Phase 1)** — implemented and covered by automated tests as of
+  2026-12-10 (see the verification record in DEVELOPMENT_ROADMAP.md).
+- **planned** — designed for a later phase; no code yet.
+
+## 1. Assets and threat model
+
+| Asset                                          | Main threats                                                |
+| ---------------------------------------------- | ----------------------------------------------------------- |
+| Tenant business data (sales, stock, customers) | Cross-tenant access, privilege escalation inside a tenant   |
+| Money records                                  | Forged "paid" status, tampering, silent edits or deletes    |
+| User accounts                                  | Credential stuffing, session theft, invitation token misuse |
+| Provider credentials and secrets               | Leakage through the frontend, logs or the repository        |
+| Personal data (employees, customers)           | Over-collection, unlawful disclosure, no deletion path      |
+
+Actors considered: an anonymous internet user, an authenticated user of another
+tenant, a low-privilege employee of the same tenant, a tampered or stolen POS
+device, a forged payment-provider callback, and a mistake in our own code (a
+forgotten `WHERE tenant_id`).
+
+## 2. Authentication — built (starter kit, Laravel Fortify)
+
+- Session-based login with hashed passwords (bcrypt), CSRF-protected.
+- Email verification required before reaching the application.
+- Password reset by emailed token.
+- Two-factor authentication (TOTP) with confirmation and recovery codes.
+- Passkeys (WebAuthn).
+- Rate limits: login 5/min per email+IP, two-factor 5/min, passkeys 10/min,
+  password update 6/min.
+- Sensitive settings require recent password confirmation.
+- In production, password policy requires 12+ characters, mixed case, numbers,
+  symbols, and a breach check.
+- User ids are UUIDs.
+
+Planned: Sanctum device tokens bound to tenant, branch and device (Phase 2/4);
+cashier PIN quick-switch on shared terminals (Phase 2).
+
+## 3. Tenant isolation — built (Phase 1)
+
+Design reference: ARCHITECTURE.md §3.
+
+### 3.1 Tenant is resolved on the server
+
+The current tenant comes from the server-side session, validated on every
+request against an **active membership** of the authenticated user in an
+**active tenant**. Request bodies, query strings and headers are never used as
+a source of `tenant_id`. Switching tenant is an explicit, validated action.
+
+### 3.2 Three layers
+
+| Layer         | Mechanism                                                                                                      | Failure mode                                                                            |
+| ------------- | -------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Application   | `BelongsToTenant` global scope on every tenant model; `tenant_id` forced on insert                             | No tenant in context → `WHERE 1 = 0`                                                    |
+| Authorization | Policies and permission checks; route-model binding passes through the tenant scope, so a foreign id is a 404  | Deny by default                                                                         |
+| Database      | PostgreSQL Row Level Security, `FORCE`d (applies to the table owner); composite foreign keys `(tenant_id, id)` | A query with a missing scope returns nothing; a cross-tenant reference cannot be stored |
+
+### 3.3 RLS session contract
+
+The application sets `app.tenant_id` and `app.rls_bypass` on its database
+session. Tenant tables use:
+
+```sql
+USING      (tenant_id = app_current_tenant_id() OR app_rls_bypass())
+WITH CHECK (tenant_id = app_current_tenant_id() OR app_rls_bypass())
+```
+
+- HTTP requests start with **no tenant and no bypass**.
+- The variables are re-applied at the start of every request and cleared on
+  terminate, so a reused connection cannot carry a previous tenant.
+- Console processes default to bypass; queue jobs that touch tenant data must
+  re-establish the tenant explicitly.
+
+### 3.4 `runAsSystem` rules
+
+`TenantContext::runAsSystem()` is the only way to enable the bypass. It exists
+for operations that are legitimately cross-tenant (creating a tenant, listing a
+user's own memberships, invitation lookup by token, seeders, scheduled jobs).
+
+1. Keep the closure as small as possible.
+2. Always pair it with an explicit filter (`user_id`, token hash, tenant id).
+3. Never pass user-controlled identifiers into it without that filter.
+4. Every use must be justifiable in review — it is intentionally greppable.
+
+### 3.5 Operational constraints (must hold in every environment)
+
+- The application's database role is **non-superuser and has no `BYPASSRLS`**.
+  On Supabase, do not connect the app as `postgres`; create a dedicated role
+  that owns the application tables.
+- Use a **session-level** connection: Supabase direct connection or session
+  pooler (port 5432). The transaction pooler (port 6543) does not preserve
+  session variables and must not be used.
+- RLS is defence in depth, not the primary control; it does not replace the
+  application scope or authorization.
+
+### 3.5 Proving isolation in a given environment
+
+Automated tests prove the design; they do not prove a deployment. Run
+
+```
+php artisan tenancy:doctor
+```
+
+after every deployment and whenever the database host, pooler or role changes.
+It fails (exit code 1) unless: the database role is not a superuser and has no
+`BYPASSRLS`; every table with a `tenant_id` has forced RLS; the system context
+turns the bypass on; a tenant context reaches the session without bypass; and a
+request without a tenant sees nothing.
+
+**Why this exists (2026-12-10).** During Phase 1 verification the RLS session
+variables were found not to be written outside the test suite: with
+`CACHE_STORE=database`, another service provider opened the database
+connection during boot, before the tenancy provider had hooked into it. The
+failure was fail-closed (every tenant row was hidden, nothing leaked), but the
+application was unusable and the test suite, which uses the array cache store,
+did not notice. The hook is now attached to every connection regardless of
+when it was created, and `tests/Feature/Tenancy/RlsSessionBootTest.php` boots a
+separate process with the database cache store to keep it that way.
+
+## 4. Authorization (RBAC and branch access) — built (Phase 1)
+
+- Permissions are a code-owned catalog; only enforced permissions are listed.
+- Roles are per tenant. System roles (`owner`, `admin`, `manager`, `cashier`)
+  are provisioned for each tenant; the owner role is locked and grants
+  everything. Tenants can add custom roles.
+- Roles and branch access belong to the membership, not the user, so access in
+  one tenant never carries into another.
+- A branch-owned resource requires both the permission and access to that
+  branch.
+- The frontend's permission list only hides UI; the server re-checks every
+  request.
+- Guard rails: the owner cannot be removed or demoted by others; a member
+  cannot create, edit, assign or revoke a role containing permissions they do
+  not hold, and cannot grant wider branch access than their own (enforced in
+  `SaveRole`, `InviteMember` and `UpdateMember`; covered by tests).
+
+### 4.1 Sales controls — built (Phase 2)
+
+- The client sends choices only (variant ids, quantities, notes, cash
+  handed over). Prices, taxes and totals are computed on the server from the
+  catalog inside the checkout transaction; the total the cashier saw is
+  compared and a mismatch is refused.
+- Cash is the only payment method in Phase 2 and is confirmed by the cashier
+  who holds it (`confirmed_via = cashier`). The schema's check constraints
+  accept no other method or confirmation source yet, so non-cash payments
+  cannot be recorded as paid by any button until Phase 3 adds provider
+  confirmation.
+- `orders`, `payments` and `cash_sessions` have no RLS delete policy;
+  `order_items` and `cash_movements` have neither update nor delete policies.
+  This holds even in system mode. Corrections are new rows (a void is a
+  negative cash movement).
+- Sales are filtered by branch access; another tenant's orders or shifts
+  return 404, another branch's return 403.
+
+## 5. Input validation, CSRF, rate limiting
+
+| Control                                                          | Status                                                          |
+| ---------------------------------------------------------------- | --------------------------------------------------------------- |
+| Server-side validation with FormRequests                         | built                                                           |
+| CSRF protection on all web routes                                | built (framework)                                               |
+| Encrypted cookies, HTTP-only session cookie                      | built (framework)                                               |
+| Mass-assignment protection (explicit fillable)                   | built                                                           |
+| Auth rate limits                                                 | built                                                           |
+| Rate limits on onboarding, invitations and invitation acceptance | built (`throttle` middleware on those routes)                   |
+| Rate limits on public QR ordering and webhooks                   | planned (Phase 3/6)                                             |
+| Output encoding                                                  | React escapes by default; no raw HTML rendering of user content |
+
+## 6. Secrets
+
+- Secrets live in environment variables only; `.env` is git-ignored.
+- Nothing secret is exposed through `VITE_*` variables or Inertia props.
+- No Supabase keys are shipped to the browser; the browser never connects to
+  the database.
+- **Planned (Phase 3):** per-tenant payment-provider credentials are stored
+  encrypted at rest (Laravel encrypted casts, key from `APP_KEY`), never
+  returned to the frontend after saving, and never logged.
+- No credentials are invented for integrations; required variables are
+  documented when each integration is built.
+
+## 7. Payment security — planned (Phase 3)
+
+1. A payment becomes `paid` only from a **verified provider webhook** or a
+   **server-side status query** to the provider. A frontend action can never
+   mark a QRIS payment as paid.
+2. Webhooks are verified by signature before any processing.
+3. Webhook handling is idempotent: raw events are stored with a unique
+   `(provider, provider_event_id)`; duplicates are acknowledged and ignored.
+4. The paid amount and order reference are validated against our own records.
+5. Payments expire; expired payments cannot be completed.
+6. Order status and payment status are separate state machines.
+7. Totals are computed on the server; client-side calculations are never
+   trusted.
+8. Card PAN and CVV are never stored or logged.
+9. EDC without a terminal API is recorded as _externally confirmed_ with the
+   confirming employee and reference — never presented as an automated
+   integration.
+10. Refunds and voids require permission and a reason, and are new records.
+
+## 8. Offline security — planned (Phase 4)
+
+- Offline devices may record **cash** sales only; QRIS is disabled offline.
+- Every synced operation is re-validated on the server: device token, tenant,
+  branch, products and prices.
+- Sync is idempotent on `(device_id, client_uuid)`.
+- Conflicts create explicit records for a human to resolve; no last-write-wins
+  for financial or stock data.
+- Local data on the device is limited to what the cashier needs.
+
+## 9. Audit logging — built (Phase 1)
+
+- State-changing actions write an `audit_logs` row in the same transaction
+  (who, tenant, branch, event, subject, changed values, IP, user agent).
+- `audit_logs` has only `SELECT` and `INSERT` RLS policies, so the application
+  role cannot update or delete rows.
+- Secrets and passwords are never written to audit properties.
+- Financial operations get audit coverage as they are built (Phase 2–3).
+
+## 10. Backups, logging, monitoring — planned (Phase 8)
+
+- Automated database backups with point-in-time recovery (Supabase) and a
+  rehearsed restore procedure.
+- Centralised error logging and alerting; queue and failed-job monitoring.
+- Dependency vulnerability checks in CI (`composer audit`, `npm audit`).
+- Security headers and HTTPS-only cookies in production configuration.
+
+## 11. UU PDP No. 27/2022 considerations
+
+This is an engineering checklist, **not legal advice**. A qualified
+professional must review the product before launch.
+
+| Topic                  | Engineering position                                                                                                                                                                                                         | Status               |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------- |
+| Roles                  | For tenant data about their employees and customers, the tenant acts as controller and the platform as processor; for platform account data, the platform is the controller. Needs a data processing agreement in the terms. | planned (legal)      |
+| Lawful basis           | Account and employee data are processed to perform the service; marketing or loyalty use of customer data needs explicit consent captured and stored.                                                                        | planned (Phase 7)    |
+| Data minimisation      | Collect only what a feature needs; customer profiles are optional for a sale.                                                                                                                                                | design rule          |
+| Data subject rights    | Export and deletion/anonymisation paths for users and customers. Financial records are retained but detached from personal identifiers where the law allows.                                                                 | planned (Phase 7–8)  |
+| Retention              | Defined retention periods for logs, invitations and inactive accounts.                                                                                                                                                       | planned (Phase 8)    |
+| Security of processing | Controls in this document.                                                                                                                                                                                                   | per section          |
+| Breach notification    | Written notice to affected data subjects and the authority within 3×24 hours of discovery; requires an incident runbook and contact inventory.                                                                               | planned (Phase 8)    |
+| Cross-border transfer  | The hosting region of the database must be chosen and disclosed.                                                                                                                                                             | planned (deployment) |
+
+## 12. Security status
+
+| Control                                                               | Status              |
+| --------------------------------------------------------------------- | ------------------- |
+| Password login, hashing, session handling                             | built               |
+| Email verification, password reset                                    | built               |
+| Two-factor authentication, passkeys                                   | built               |
+| Auth rate limiting                                                    | built               |
+| CSRF protection                                                       | built               |
+| UUID identifiers                                                      | built               |
+| Server-side tenant resolution                                         | built (Phase 1)     |
+| Eloquent tenant scope (fail closed)                                   | built (Phase 1)     |
+| PostgreSQL RLS + composite tenant foreign keys                        | built (Phase 1)     |
+| RBAC with per-tenant roles                                            | built (Phase 1)     |
+| Branch-level access                                                   | built (Phase 1)     |
+| Hashed, expiring invitation tokens                                    | built (Phase 1)     |
+| Append-only audit log                                                 | built (Phase 1)     |
+| Tenant-isolation test suite                                           | built (Phase 1)     |
+| Server-side pricing, stale-total refusal, idempotent checkout         | built (Phase 2)     |
+| Non-deletable financial rows; append-only lines and cash ledger (RLS) | built (Phase 2)     |
+| Void with permission, reason and audit entry                          | built (Phase 2)     |
+| Sanctum device tokens                                                 | planned (Phase 2/4) |
+| Payment gateway security (webhooks, idempotency, validation)          | planned (Phase 3)   |
+| Encrypted provider credentials                                        | planned (Phase 3)   |
+| Offline sync validation and idempotency                               | planned (Phase 4)   |
+| Opaque QR tokens, public endpoint rate limits                         | planned (Phase 6)   |
+| Data export/deletion (UU PDP)                                         | planned (Phase 7–8) |
+| Backups, monitoring, incident runbook                                 | planned (Phase 8)   |
+| Penetration and load testing                                          | planned (Phase 8)   |
+
+## 13. Reporting a vulnerability
+
+A private disclosure contact will be published before public launch. Until
+then, report issues directly to the project owner.

@@ -1,0 +1,83 @@
+<?php
+
+namespace App\Modules\Audit\Support;
+
+use App\Models\User;
+use App\Modules\Audit\Models\AuditLog;
+use App\Modules\Tenancy\Support\TenantContext;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Str;
+
+/**
+ * Writes one audit row for a state-changing operation. Call it inside the
+ * same database transaction as the change itself.
+ */
+final class AuditLogger
+{
+    /**
+     * Human-readable labels for the activity feed.
+     *
+     * @var array<string, string>
+     */
+    public const EVENTS = [
+        'tenant.created' => 'Bisnis didaftarkan',
+        'tenant.updated' => 'Profil bisnis diperbarui',
+        'branch.created' => 'Cabang ditambahkan',
+        'branch.updated' => 'Cabang diperbarui',
+        'branch.archived' => 'Cabang diarsipkan',
+        'role.created' => 'Peran dibuat',
+        'role.updated' => 'Peran diperbarui',
+        'role.deleted' => 'Peran dihapus',
+        'member.invited' => 'Anggota diundang',
+        'member.joined' => 'Anggota bergabung',
+        'member.updated' => 'Akses anggota diubah',
+        'member.removed' => 'Anggota dikeluarkan',
+        'invitation.revoked' => 'Undangan dibatalkan',
+        'product.created' => 'Produk ditambahkan',
+        'product.updated' => 'Produk diperbarui',
+        'product.archived' => 'Produk diarsipkan',
+        'category.created' => 'Kategori ditambahkan',
+        'category.updated' => 'Kategori diperbarui',
+        'category.archived' => 'Kategori dihapus',
+        'tax_rate.created' => 'Pajak ditambahkan',
+        'tax_rate.updated' => 'Pajak diperbarui',
+        'tax_rate.archived' => 'Pajak dihapus',
+        'shift.opened' => 'Shift dibuka',
+        'shift.cash_in' => 'Kas masuk',
+        'shift.cash_out' => 'Kas keluar',
+        'shift.closed' => 'Shift ditutup',
+        'order.voided' => 'Transaksi dibatalkan',
+    ];
+
+    public function __construct(private readonly TenantContext $context) {}
+
+    /**
+     * @param  array<string, mixed>  $properties
+     */
+    public function record(string $event, ?Model $subject = null, array $properties = [], ?string $branchId = null): AuditLog
+    {
+        $request = request();
+        $actor = Auth::user();
+
+        $log = new AuditLog;
+        $log->tenant_id = $this->context->tenantId();
+        $log->branch_id = $branchId;
+        $log->user_id = $actor instanceof User ? $actor->id : null;
+        $log->event = $event;
+        $log->subject_type = $subject === null ? null : Str::snake(class_basename($subject));
+        $log->subject_id = $subject?->getKey();
+        $log->properties = $properties === [] ? null : $properties;
+        $log->ip_address = $request->ip();
+        $log->user_agent = Str::limit((string) $request->userAgent(), 500, '');
+        $log->created_at = now();
+        $log->save();
+
+        return $log;
+    }
+
+    public static function label(string $event): string
+    {
+        return self::EVENTS[$event] ?? $event;
+    }
+}

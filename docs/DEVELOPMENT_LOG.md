@@ -1,0 +1,207 @@
+# Development Log — Kasir by Rafli
+
+Newest entry first. Each entry records what was done, what was decided and
+why, what went wrong, and what was verified. Claims of "works" in this file are
+backed by a named check.
+
+---
+
+## 2026-12-10 — Phase 2: Core POS, first part (cash sales)
+
+### Decisions
+
+1. **Two new modules.** `Catalog` (tax rates, categories, products,
+   variants) and `Sales` (shifts, cash ledger, orders, lines, payments,
+   receipts). Sales reads the catalog only inside checkout.
+2. **Every sale points at a variant.** A product without variants has one
+   unnamed variant, so order lines, SKUs and barcodes live in one place.
+3. **The client sends choices, never prices.** Checkout recomputes everything
+   and compares the total the cashier saw; a mismatch is refused with the
+   current total instead of silently charging a different amount.
+4. **Idempotent checkout.** The POS generates a `client_uuid` per cart and
+   keeps it (with the cart) in session storage, so a retry after a dropped
+   connection or a reload returns the same order. This is also the hook for
+   offline sync in Phase 4.
+5. **Integer tax arithmetic per line**, rounded half up to the rupiah,
+   mirrored in TypeScript for display only.
+6. **Ledger, not balance.** Shift cash is the opening float plus the sum of
+   append-only movements; a void is a negative movement, never an edit.
+7. **Financial rows protected in the database.** No RLS delete policy on
+   orders, payments or shifts; no update either on lines and cash movements.
+   Even system mode cannot delete them.
+8. **Cash only, by construction.** `payments.method` and `confirmed_via`
+   check constraints allow only `cash`/`cashier`, so no non-cash payment can
+   be marked paid until Phase 3 brings provider confirmation.
+9. **Void only while the shift is open.** After closing, the cash has been
+   counted; refunds against closed shifts belong with the payments phase.
+10. **Existing businesses** get the new permissions on their built-in roles
+    through a migration; custom roles are left to the owner.
+
+### Problems found and fixed
+
+- The cashier role now has permissions, which correctly tripped Phase 1's
+  escalation guard in one test (a supervisor without `pos.use` could no
+  longer manage a cashier). The test was updated; the guard is unchanged.
+- Shift detail returned 500: an ambiguous `cash_session_id` in a join, caught
+  by a feature test. Replaced the join with an eager-loaded relation and
+  added assertions on the page's ledger.
+- Order history ordered by `completed_at` only; sales in the same second came
+  back in arbitrary order. Added the time-ordered UUIDv7 id as tie-breaker.
+- Browser: the receipt page called `window.print()` on load, which froze the
+  embedded browser and would also surprise anyone just viewing a receipt.
+  Auto-print now happens only from the print buttons (`?print=1`).
+- Browser: receipt lines showed after-tax amounts that did not add up to the
+  subtotal; lines now show the pre-tax amount.
+- Browser: product tiles were cramped next to the cart; the grid is now fluid.
+
+### Verification
+
+Pest 188 passed (1133 assertions), PHPStan 0 errors, Pint clean, TypeScript,
+lint and build pass, `tenancy:doctor` OK. Browser pass as the demo cashier
+(open shift, variant picker, SKU entry, F2 payment, change, history, receipt,
+cash-out) and as the owner (create product, void the cashier's sale, shift
+reconciliation Rp 185.000, activity log).
+
+Later the same day: Playwright 1.65 and its Chromium build installed (dev
+dependency, ~124 MB browser download, with the user's go-ahead); database
+`kasir_e2e` created; `tests/e2e/cash-sale.spec.ts` covers the sale-to-void
+path and passes. The web server is started by Playwright with
+`php artisan serve --no-reload` so the `DB_DATABASE=kasir_e2e` override
+reaches the server; the development database was checked afterwards and is
+untouched.
+
+Not done: hold/resume, modifiers, discounts, service charge, branch prices;
+see the roadmap's Phase 2 "Not built yet".
+
+---
+
+## 2026-12-10 — Phase 1: Foundation
+
+### Starting point
+
+The project folder was empty and the machine had Node and git only. Nothing
+else was installed, so the first job was the environment.
+
+| Installed                    | Where                                     | Notes                                                  |
+| ---------------------------- | ----------------------------------------- | ------------------------------------------------------ |
+| PHP 8.4.28                   | winget package `PHP.PHP.8.4` (user scope) | `php.ini` created with pgsql, intl, gd, zip, sodium, … |
+| Composer 2.11                | `%USERPROFILE%\tools\composer`            | installer checksum verified                            |
+| PostgreSQL 17.12 (portable)  | `%USERPROFILE%\tools\pgsql17`, port 5433  | not a Windows service; start with `scripts/dev-db.ps1` |
+| Laravel 13 React starter kit | project root                              | Inertia 3, Fortify, Wayfinder, Pest                    |
+
+Not available, therefore not used and not claimed: Docker, Redis, WSL, Supabase
+credentials.
+
+### Decisions
+
+1. **Shared schema with `tenant_id`, three isolation layers.** Eloquent global
+   scope (fail-closed), policies, and PostgreSQL Row Level Security with forced
+   policies and composite foreign keys. Rationale and trade-offs: ARCHITECTURE.md §3.
+2. **Users are global, membership is per tenant.** Roles and branch access hang
+   off the membership (`tenant_users`), so access never leaks between businesses.
+3. **Permissions are a code-owned catalog**; only permissions that are actually
+   enforced are listed. Roles are per tenant, with four templates.
+4. **UUIDv7 primary keys everywhere**, including the starter kit's users.
+5. **Modules under `app/Modules`**, each with its own provider and routes;
+   migrations stay in `database/migrations` so ordering is global.
+6. **No preselected role when inviting.** The first role in the list is the
+   most powerful one, so the inviter must choose.
+7. **Deferred, on purpose:** Sanctum, Redis, Reverb, Docker image, i18n
+   extraction, Playwright. Listed with reasons in DEVELOPMENT_ROADMAP.md.
+
+### Built
+
+Tenancy, Access, Branches, Team, Onboarding and Audit modules; seven
+migrations; the Neo Brutalism design system (tokens, restyled shadcn/ui
+primitives, app shell with business and branch switchers); pages for landing,
+sign-in, registration, email verification, onboarding, dashboard, branches,
+team, invitation landing, roles, activity and business profile; a demo seeder;
+`tenancy:doctor` and `permissions:sync` commands.
+
+### Problems found and fixed
+
+Two of these were real defects that the automated tests did not catch. Both
+were found by running the application in a browser.
+
+1. **RLS session variables were never written outside the test suite.**
+   Symptom: the seeded owner was sent to onboarding as if they had no business.
+   Cause: `CACHE_STORE=database` makes Fortify's rate limiter open the database
+   connection while providers boot, before the tenancy provider had registered
+   its `ConnectionEstablished` listener; the connection never got the hook that
+   writes `app.tenant_id` / `app.rls_bypass`. Tests use the array cache store,
+   so the timing was different there. The failure was fail-closed (rows hidden,
+   nothing exposed). Fix: listen from `register()` and also attach the hook to
+   every existing connection in `boot()`. Guard: `RlsSessionBootTest` runs
+   `tenancy:doctor` in a separate process with the database cache store; it was
+   confirmed to fail against the old wiring and pass with the fix.
+2. **Timestamps were shifted by the server's UTC offset.** Symptom: activity
+   times came back labelled `+07:00`. Cause: Laravel writes naive UTC strings
+   and the PostgreSQL session used the machine's zone, so `timestamptz` values
+   were stored seven hours off. Fix: `'timezone' => 'UTC'` on the connection.
+   Guard: `DatabaseTimeTest` (failed before the fix).
+3. **Route names `tenants.switch` / `branches.switch`** broke the generated
+   route helpers (`switch` is a reserved word). Renamed to `*.select`; URLs
+   unchanged.
+4. **Role deletion reached into another module's table.** Replaced with a
+   `RoleDeleting` event that the Team module can veto, plus `ON DELETE SET NULL`
+   on `invitations.role_id`.
+5. **Static analysis:** 16 PHPStan findings fixed at the source (typed request
+   payloads instead of `array<string, mixed>`, correct date types, list types).
+   Nothing was suppressed or baselined.
+6. **Copy that promised unbuilt features** (branch code as "transaction number
+   prefix", branches having "their own stock and reports") was rewritten.
+
+### Verification
+
+| Check                                            | Result                                |
+| ------------------------------------------------ | ------------------------------------- |
+| Pest on PostgreSQL 17 as the non-privileged role | 130 tests, 695 assertions, all passed |
+| PHPStan (Larastan level 7)                       | 0 errors                              |
+| Pint                                             | passed                                |
+| `npm run types:check`, `npm run check`           | passed                                |
+| `npm run build`                                  | passed                                |
+| `php artisan tenancy:doctor` on the dev database | 5/5 OK                                |
+
+Isolation tests include: the role has no superuser/`BYPASSRLS`; every
+`tenant_id` table has forced RLS; other tenants' rows are invisible with the
+Eloquent scope removed and through raw queries; cross-tenant insert is rejected
+and update affects zero rows; composite foreign keys block cross-tenant
+references; `audit_logs` cannot be updated or deleted even in system mode;
+foreign ids return 404 on every Phase 1 route; a client-sent `tenant_id` is
+ignored; a forged session tenant falls back to a real membership.
+
+**Manual browser pass** (built assets, `php artisan serve`, seeded demo data):
+
+- Covered at 1280 px: landing, sign-in, dashboard, branch list and creation,
+  team list, sending an invitation, invitation landing page (signed in with a
+  different email), role list and role creation, activity log, business profile
+  form, sign-out, cashier account (restricted navigation, `/team` returns 403).
+- Covered at 375 px: dashboard and team (no horizontal overflow).
+- No console errors, apart from the expected 403 above.
+- **Not exercised in the browser** (covered by HTTP-level tests only):
+  registration and email verification, the onboarding submit, accepting an
+  invitation, editing/archiving a branch, editing/removing a member, editing/
+  deleting a role, saving the business profile, the business and branch
+  switchers, password reset, 2FA, passkeys.
+
+### Known limitations
+
+See "Not covered in Phase 1" in DEVELOPMENT_ROADMAP.md. In short: no E2E
+tests, English copy remains on some starter-kit screens, framework validation
+messages are English, dark mode only spot-checked, never run against Supabase,
+`docker-compose.yml` unverified.
+
+Operational notes for this machine: the project lives in a OneDrive folder
+(sync can lock `vendor/` and `node_modules/`; consider excluding them or moving
+the project), and PostgreSQL must be started manually after a reboot.
+
+Nothing has been committed to git yet; the repository is initialised on `main`
+with an empty history.
+
+### Next: Phase 2 — Core POS
+
+Catalog (categories, products, variants, modifiers), POS screen, cart,
+server-computed checkout in one transaction, cash payment, receipts, cashier
+shifts, transaction history. Design work to settle first: order and payment
+state machines as separate fields, receipt numbering per branch, and the
+permission keys for cashier operations.

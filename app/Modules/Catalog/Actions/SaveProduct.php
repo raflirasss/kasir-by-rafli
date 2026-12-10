@@ -1,0 +1,114 @@
+<?php
+
+namespace App\Modules\Catalog\Actions;
+
+use App\Modules\Audit\Support\AuditLogger;
+use App\Modules\Catalog\Models\Product;
+use App\Modules\Catalog\Models\ProductVariant;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Creates or updates a product together with its variants.
+ *
+ * Variants sent with an id are updated (they must belong to this product),
+ * variants without an id are created, and variants that are no longer sent
+ * are archived. Past order lines are unaffected: they keep their snapshots.
+ */
+class SaveProduct
+{
+    public function __construct(private readonly AuditLogger $audit) {}
+
+    /**
+     * @param  array{name: string, category_id: string|null, tax_rate_id: string|null, description: string|null, is_active: bool, has_variants: bool, variants: list<array{id: string|null, name: string|null, sku: string|null, barcode: string|null, price: int, cost: int|null}>}  $data
+     */
+    public function handle(array $data, ?Product $product = null): Product
+    {
+        $this->ensureCodesAreFree($data['variants'], $product);
+
+        try {
+            return DB::transaction(function () use ($data, $product): Product {
+                $creating = $product === null;
+                $product ??= new Product;
+
+                $product->fill([
+                    'name' => $data['name'],
+                    'description' => $data['description'],
+                    'category_id' => $data['category_id'],
+                    'tax_rate_id' => $data['tax_rate_id'],
+                    'has_variants' => $data['has_variants'],
+                    'is_active' => $data['is_active'],
+                ]);
+                $product->save();
+
+                $existing = $creating
+                    ? collect()
+                    : ProductVariant::query()->where('product_id', $product->id)->get()->keyBy('id');
+
+                $kept = [];
+
+                foreach ($data['variants'] as $position => $row) {
+                    $variant = $row['id'] !== null ? $existing->get($row['id']) : null;
+
+                    if ($row['id'] !== null && $variant === null) {
+                        throw ValidationException::withMessages(['variants' => 'Varian tidak ditemukan pada produk ini.']);
+                    }
+
+                    $variant ??= new ProductVariant(['product_id' => $product->id]);
+                    $variant->product_id = $product->id;
+                    $variant->fill([
+                        'name' => $row['name'],
+                        'sku' => $row['sku'],
+                        'barcode' => $row['barcode'],
+                        'price' => $row['price'],
+                        'cost' => $row['cost'],
+                        'sort_order' => $position,
+                    ]);
+                    $variant->save();
+                    $kept[] = $variant->id;
+                }
+
+                // Archive variants that were removed from the form.
+                $existing->except($kept)->each(fn (ProductVariant $variant) => $variant->delete());
+
+                $this->audit->record($creating ? 'product.created' : 'product.updated', $product, [
+                    'name' => $product->name,
+                    'prices' => array_map(fn (array $row): int => $row['price'], $data['variants']),
+                ]);
+
+                return $product->load('variants');
+            });
+        } catch (UniqueConstraintViolationException) {
+            // Lost a race with another save of the same code.
+            throw ValidationException::withMessages(['variants' => 'SKU atau barcode sudah dipakai produk lain.']);
+        }
+    }
+
+    /**
+     * @param  list<array{id: string|null, sku: string|null, barcode: string|null}>  $variants
+     */
+    private function ensureCodesAreFree(array $variants, ?Product $product): void
+    {
+        foreach (['sku' => 'SKU', 'barcode' => 'Barcode'] as $column => $label) {
+            $codes = array_values(array_filter(array_column($variants, $column)));
+
+            if ($codes === []) {
+                continue;
+            }
+
+            $taken = ProductVariant::query()
+                ->when($product !== null, fn ($query) => $query->where('product_id', '!=', $product?->id))
+                ->when(
+                    $column === 'sku',
+                    fn ($query) => $query->whereIn(DB::raw('lower(sku)'), array_map('mb_strtolower', $codes)),
+                    fn ($query) => $query->whereIn('barcode', $codes),
+                )
+                ->value($column);
+
+            if ($taken !== null) {
+                throw ValidationException::withMessages(['variants' => "{$label} {$taken} sudah dipakai produk lain."]);
+            }
+        }
+    }
+}

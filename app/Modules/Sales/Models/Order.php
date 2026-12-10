@@ -1,0 +1,138 @@
+<?php
+
+namespace App\Modules\Sales\Models;
+
+use App\Models\User;
+use App\Modules\Branches\Models\Branch;
+use App\Modules\Tenancy\Concerns\BelongsToTenant;
+use Carbon\CarbonImmutable;
+use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Concerns\HasUuids;
+use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+use LogicException;
+
+/**
+ * A sale. Order status (completed / voided) and payment status (unpaid /
+ * paid / refunded) are separate: a later phase adds orders that are open but
+ * paid, or completed but not yet paid.
+ *
+ * @property string $id
+ * @property string $tenant_id
+ * @property string $branch_id
+ * @property string|null $cash_session_id
+ * @property string $number
+ * @property CarbonImmutable $business_date
+ * @property string $channel
+ * @property string $status
+ * @property string $payment_status
+ * @property int $subtotal
+ * @property int $tax_total
+ * @property int $grand_total
+ * @property int $paid_total
+ * @property int $change_amount
+ * @property int $items_count
+ * @property string $client_uuid
+ * @property string $cashier_user_id
+ * @property CarbonImmutable|null $completed_at
+ * @property string|null $voided_by_user_id
+ * @property CarbonImmutable|null $voided_at
+ * @property string|null $void_reason
+ * @property CarbonImmutable $created_at
+ * @property-read Branch $branch
+ * @property-read User $cashier
+ * @property-read User|null $voidedBy
+ * @property-read CashSession|null $cashSession
+ * @property-read Collection<int, OrderItem> $items
+ * @property-read Collection<int, Payment> $payments
+ */
+class Order extends Model
+{
+    use BelongsToTenant, HasUuids;
+
+    public const STATUS_COMPLETED = 'completed';
+
+    public const STATUS_VOIDED = 'voided';
+
+    public const PAYMENT_PAID = 'paid';
+
+    public const PAYMENT_REFUNDED = 'refunded';
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'business_date' => 'immutable_date',
+            'completed_at' => 'immutable_datetime',
+            'voided_at' => 'immutable_datetime',
+            'created_at' => 'immutable_datetime',
+            'subtotal' => 'integer',
+            'tax_total' => 'integer',
+            'grand_total' => 'integer',
+            'paid_total' => 'integer',
+            'change_amount' => 'integer',
+            'items_count' => 'integer',
+        ];
+    }
+
+    protected static function booted(): void
+    {
+        static::deleting(fn () => throw new LogicException('Orders are never deleted; void them instead.'));
+    }
+
+    public function isVoided(): bool
+    {
+        return $this->status === self::STATUS_VOIDED;
+    }
+
+    /**
+     * @return BelongsTo<Branch, $this>
+     */
+    public function branch(): BelongsTo
+    {
+        return $this->belongsTo(Branch::class)->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function cashier(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cashier_user_id');
+    }
+
+    /**
+     * @return BelongsTo<User, $this>
+     */
+    public function voidedBy(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'voided_by_user_id');
+    }
+
+    /**
+     * @return BelongsTo<CashSession, $this>
+     */
+    public function cashSession(): BelongsTo
+    {
+        return $this->belongsTo(CashSession::class);
+    }
+
+    /**
+     * @return HasMany<OrderItem, $this>
+     */
+    public function items(): HasMany
+    {
+        return $this->hasMany(OrderItem::class)->orderBy('position');
+    }
+
+    /**
+     * @return HasMany<Payment, $this>
+     */
+    public function payments(): HasMany
+    {
+        return $this->hasMany(Payment::class);
+    }
+}

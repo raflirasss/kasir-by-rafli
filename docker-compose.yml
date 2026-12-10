@@ -1,0 +1,39 @@
+# Local infrastructure for development: PostgreSQL 17 and Redis.
+#
+# STATUS: not yet run on the original development machine (Docker was not
+# installed there). Treat it as a starting point and verify before relying on it.
+# The application image and production deployment are Phase 8 work.
+#
+# The app must connect as a role that is NOT a superuser and does NOT have
+# BYPASSRLS, otherwise Row Level Security is silently skipped. The init script
+# below creates such a role (kasir_app); POSTGRES_USER stays an admin role.
+services:
+    postgres:
+        image: postgres:17
+        environment:
+            POSTGRES_USER: postgres
+            POSTGRES_PASSWORD: ${POSTGRES_ADMIN_PASSWORD:?set POSTGRES_ADMIN_PASSWORD}
+            KASIR_APP_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD}
+        ports:
+            - '${DB_PORT:-5433}:5432'
+        volumes:
+            - kasir-pgdata:/var/lib/postgresql/data
+            - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+        healthcheck:
+            test: ['CMD-SHELL', 'pg_isready -U postgres']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+    redis:
+        image: redis:7-alpine
+        ports:
+            - '${REDIS_PORT:-6379}:6379'
+        healthcheck:
+            test: ['CMD', 'redis-cli', 'ping']
+            interval: 5s
+            timeout: 3s
+            retries: 10
+
+volumes:
+    kasir-pgdata:

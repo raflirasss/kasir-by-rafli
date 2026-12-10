@@ -1,0 +1,201 @@
+# API Design — Kasir by Rafli
+
+Two kinds of interface exist in the design:
+
+1. **Web routes (Inertia)** — the back office and, later, the POS screen.
+   Session-authenticated, CSRF-protected, return Inertia responses or
+   redirects. This is all Phase 1 uses.
+2. **JSON API `/api/v1`** — **planned** from Phase 2/4 for POS devices and
+   offline sync, authenticated with Laravel Sanctum device tokens. Not
+   installed yet.
+
+Provider webhooks and public QR ordering are separate, unauthenticated-by-session
+entry points with their own verification (planned, see §4).
+
+## 1. Conventions
+
+### Common to both
+
+- **Tenant and branch are never request parameters.** They come from the
+  server-side session (web) or the device token (API).
+- **IDs** are UUID strings.
+- **Money** is an integer in the smallest currency unit (whole rupiah). No
+  decimals, no formatted strings.
+- **Rates** are basis points (1100 = 11.00%).
+- **Timestamps** are UTC ISO-8601 (`2026-12-10T04:15:00Z`). Clients convert to
+  the tenant/branch timezone for display.
+- **Authorization** is checked on the server for every request; permission lists
+  sent to the frontend only control what is shown.
+- **Validation** uses Laravel FormRequests.
+
+### Web (Inertia)
+
+- Mutations are `POST` / `PATCH` / `DELETE` followed by a redirect.
+- Validation errors come back as Inertia errors (HTTP 422 for XHR).
+- A foreign tenant's resource id resolves to **404**, not 403 (route-model
+  binding goes through the tenant scope).
+- Missing permission → **403**.
+
+### JSON API (planned)
+
+- Base path `/api/v1`; breaking changes get a new version prefix.
+- `Authorization: Bearer <device token>`; a token is bound to one tenant, one
+  branch and one device.
+- **Idempotency:** every mutating request carries an `Idempotency-Key` header
+  (a client-generated UUID). Replays return the stored response; the same key
+  with a different body is rejected with `409`.
+- **Pagination:** cursor-based — `?cursor=…&limit=…`, response
+  `{ "data": [...], "meta": { "next_cursor": "…" } }`.
+- **Errors:**
+
+```json
+{
+    "error": {
+        "code": "validation_failed",
+        "message": "Human-readable summary.",
+        "details": { "items.0.quantity": ["Must be at least 1."] }
+    }
+}
+```
+
+| Status | Meaning                                         |
+| ------ | ----------------------------------------------- |
+| 401    | Missing or invalid token                        |
+| 403    | Authenticated but not permitted                 |
+| 404    | Not found (including other tenants' resources)  |
+| 409    | Conflict (idempotency mismatch, state conflict) |
+| 422    | Validation failed                               |
+| 429    | Rate limited                                    |
+
+## 2. Authentication routes (built — from the starter kit)
+
+Provided by Laravel Fortify: login, logout, registration, password reset, email
+verification, password confirmation, two-factor challenge and passkeys, plus
+account settings under `/settings/profile`, `/settings/security` and
+`/settings/appearance`. Run `php artisan route:list` for the exact list.
+
+## 3. Phase 1 web routes
+
+**Built. Checked against `php artisan route:list --except-vendor` on 2026-12-10 (30 application routes).** All routes
+except the invitation landing page require `auth` and `verified`; all routes
+below `/dashboard` in this table also require the `tenant` middleware.
+
+| Method | Path                             | Purpose                                                    | Permission                              |
+| ------ | -------------------------------- | ---------------------------------------------------------- | --------------------------------------- |
+| GET    | `/onboarding`                    | Business registration form                                 | authenticated, no tenant needed         |
+| POST   | `/onboarding`                    | Create tenant, system roles, owner membership, main branch | authenticated                           |
+| POST   | `/tenants/switch`                | Switch current tenant (route name `tenants.select`)        | active membership in the target tenant  |
+| POST   | `/branches/switch`               | Switch current branch (route name `branches.select`)       | branch access                           |
+| GET    | `/dashboard`                     | Business overview                                          | any member                              |
+| GET    | `/branches`                      | List branches                                              | `branch.view`                           |
+| POST   | `/branches`                      | Create a branch                                            | `branch.manage`                         |
+| PATCH  | `/branches/{branch}`             | Update a branch                                            | `branch.manage`                         |
+| DELETE | `/branches/{branch}`             | Soft-delete a branch (not the main branch)                 | `branch.manage`                         |
+| GET    | `/team`                          | Members and pending invitations                            | `member.view`                           |
+| PATCH  | `/team/members/{member}`         | Change roles, branch access, status                        | `member.manage`                         |
+| DELETE | `/team/members/{member}`         | Remove a member (not the owner)                            | `member.manage`                         |
+| POST   | `/team/invitations`              | Invite by email with role and branch access                | `member.invite`                         |
+| DELETE | `/team/invitations/{invitation}` | Revoke a pending invitation                                | `member.invite`                         |
+| GET    | `/invitations/{token}`           | Invitation landing page                                    | public (token)                          |
+| POST   | `/invitations/{token}/accept`    | Accept an invitation                                       | authenticated; account email must match |
+| GET    | `/roles`                         | List roles and the permission catalog                      | `role.view`                             |
+| POST   | `/roles`                         | Create a custom role                                       | `role.manage`                           |
+| PATCH  | `/roles/{role}`                  | Update a role (system roles are restricted)                | `role.manage`                           |
+| DELETE | `/roles/{role}`                  | Delete an unused custom role                               | `role.manage`                           |
+| GET    | `/settings/business`             | Business profile                                           | `tenant.update`                         |
+| PATCH  | `/settings/business`             | Update business profile                                    | `tenant.update`                         |
+| GET    | `/activity`                      | Audit log                                                  | `audit.view`                            |
+
+Phase 1 permission catalog: `tenant.update`, `branch.view`, `branch.manage`,
+`member.view`, `member.invite`, `member.manage`, `role.view`, `role.manage`,
+`audit.view`. The owner role grants everything.
+
+Invitation tokens are random, sent only by email, stored as a SHA-256 hash, and
+expire.
+
+## 3a. Phase 2 web routes
+
+**Built (2026-12-10).** All require `auth`, `verified` and `tenant`.
+
+| Method            | Path                               | Purpose                                           | Permission                                 |
+| ----------------- | ---------------------------------- | ------------------------------------------------- | ------------------------------------------ |
+| GET               | `/catalog/products`                | Product list with search and category filter      | `catalog.view`                             |
+| GET               | `/catalog/products/create`         | New product form                                  | `catalog.manage`                           |
+| POST              | `/catalog/products`                | Create product with variants                      | `catalog.manage`                           |
+| GET               | `/catalog/products/{product}/edit` | Edit form                                         | `catalog.manage`                           |
+| PUT               | `/catalog/products/{product}`      | Update product; removed variants are archived     | `catalog.manage`                           |
+| DELETE            | `/catalog/products/{product}`      | Archive product and its variants                  | `catalog.manage`                           |
+| GET               | `/catalog/settings`                | Categories and tax rates                          | `catalog.view`                             |
+| POST/PATCH/DELETE | `/catalog/categories[/{category}]` | Manage categories                                 | `catalog.manage`                           |
+| POST/PATCH/DELETE | `/catalog/tax-rates[/{taxRate}]`   | Manage tax rates (in-use rates cannot be removed) | `catalog.manage`                           |
+| GET               | `/pos`                             | Cashier screen for the current branch             | `pos.use`                                  |
+| POST              | `/pos/checkout`                    | Cash sale (throttled 60/min)                      | `pos.use` + own open shift in the branch   |
+| GET               | `/shifts`                          | Shifts: own, or all with `shift.view`             | `pos.use` or `shift.view`                  |
+| POST              | `/shifts`                          | Open a shift in the current branch                | `pos.use`                                  |
+| GET               | `/shifts/{session}`                | Shift detail and cash ledger                      | own shift, or `shift.view` + branch access |
+| POST              | `/shifts/{session}/movements`      | Cash in / cash out with reason                    | the shift's cashier, `pos.use`             |
+| POST              | `/shifts/{session}/close`          | Close with counted cash                           | the shift's cashier, `pos.use`             |
+| GET               | `/orders`                          | History with date/status/branch/number filters    | `order.view` (branch-limited)              |
+| GET               | `/orders/{order}`                  | Order detail                                      | `order.view` + branch access               |
+| GET               | `/orders/{order}/receipt`          | Printable receipt (`?width=80`, `?print=1`)       | `order.view` + branch access               |
+| POST              | `/orders/{order}/void`             | Void with reason while the shift is open          | `order.void` + branch access               |
+
+Checkout body: `client_uuid` (generated per cart), `items[]` (`variant_id`,
+`quantity`, `note`), `tendered`, `expected_total`. Prices are never accepted
+from the client. `expected_total` is compared with the server's total and a
+mismatch is refused with the current total. A repeated `client_uuid` returns
+the existing order (`sale.replayed = true` in the flash) instead of creating a
+second one; reusing another cashier's or branch's id is refused.
+
+## 4. PLANNED interfaces (not implemented)
+
+Sketches to keep earlier phases compatible. Shapes will be finalised in the
+phase that builds them.
+
+### 4.1 POS JSON API — PLANNED (Phase 4, offline devices)
+
+The in-browser POS uses the Inertia routes in §3a. A JSON API for device
+tokens (Sanctum) follows with offline sync: same checkout body plus modifier
+option ids, discount references and customer; hold/resume endpoints arrive
+with that feature.
+
+### 4.2 Payments — PLANNED (Phase 3)
+
+- `POST /api/v1/orders/{order}/payments` — body: `method`, `amount`. Cash is
+  recorded immediately. QRIS/e-wallet/transfer create a `pending` payment at
+  the provider and return the QR string or redirect data plus `expires_at`.
+- `GET /api/v1/payments/{payment}` — current status. The client polls or
+  listens on a realtime channel; it never sets the status.
+- `POST /api/v1/payments/{payment}/refunds` — permission-gated.
+- `POST /webhooks/payments/{provider}` — provider callback. No session, no
+  CSRF. Steps: verify signature → store the raw event with unique
+  `(provider, provider_event_id)` (duplicates acknowledged and ignored) →
+  validate order reference and amount → transition the payment → respond 2xx.
+- Externally confirmed EDC payments record the confirming employee and the
+  terminal reference, and are labelled `external_edc`.
+
+### 4.3 Offline sync — PLANNED (Phase 4)
+
+- `GET /api/v1/sync/bootstrap` — catalog and settings snapshot for the device.
+- `POST /api/v1/sync/operations` — batch of offline operations, each with
+  `client_uuid`, `device_id`, `created_at_local`, `type`, `payload`.
+  Idempotent on `(device_id, client_uuid)`. Per-operation result:
+  `applied` (with server id), `duplicate` (with the original server id),
+  `conflict` (with a conflict id and reason), or `rejected`.
+- Offline operations may only contain cash payments.
+
+### 4.4 Public QR ordering — PLANNED (Phase 6)
+
+- `GET /q/{token}` — menu for the table identified by an opaque token. The URL
+  contains no tenant, branch or table id.
+- `POST /q/{token}/orders`, `GET /q/{token}/orders/{public_ref}` — submit and
+  track. Rate limited; tokens are rotatable.
+
+### 4.5 Realtime channels — PLANNED (Phase 6)
+
+Private Reverb channels, authorised with the same permission checks:
+
+- `tenant.{tenantId}.branch.{branchId}.kitchen`
+- `tenant.{tenantId}.branch.{branchId}.queue`
+- `tenant.{tenantId}.branch.{branchId}.orders`
+- A public, read-only queue display channel per branch using an opaque key.

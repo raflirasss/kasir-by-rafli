@@ -1,0 +1,74 @@
+<?php
+
+namespace App\Modules\Sales\Actions;
+
+use App\Models\User;
+use App\Modules\Audit\Support\AuditLogger;
+use App\Modules\Sales\Models\CashMovement;
+use App\Modules\Sales\Models\CashSession;
+use App\Modules\Sales\Models\Order;
+use App\Modules\Sales\Models\Payment;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * Cancel a cash sale while its shift is still open: the cash goes back to
+ * the customer and a negative movement is added to the shift's ledger.
+ *
+ * Nothing is edited away: the order keeps its lines and totals and is marked
+ * voided; the payment is marked refunded. After the shift is closed the money
+ * has been counted, so a void is no longer possible; refunds against closed
+ * shifts come with the payments phase.
+ */
+class VoidOrder
+{
+    public function __construct(private readonly AuditLogger $audit) {}
+
+    public function handle(Order $order, User $user, string $reason): Order
+    {
+        return DB::transaction(function () use ($order, $user, $reason): Order {
+            $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
+
+            if ($locked->isVoided()) {
+                throw ValidationException::withMessages(['reason' => 'Transaksi ini sudah dibatalkan.']);
+            }
+
+            $session = $locked->cash_session_id === null
+                ? null
+                : CashSession::query()->whereKey($locked->cash_session_id)->lockForUpdate()->first();
+
+            if ($session === null || ! $session->isOpen()) {
+                throw ValidationException::withMessages(['reason' => 'Shift transaksi ini sudah ditutup, jadi transaksi tidak bisa dibatalkan.']);
+            }
+
+            $now = now();
+
+            $locked->status = Order::STATUS_VOIDED;
+            $locked->payment_status = Order::PAYMENT_REFUNDED;
+            $locked->voided_at = $now->toImmutable();
+            $locked->voided_by_user_id = $user->id;
+            $locked->void_reason = $reason;
+            $locked->save();
+
+            Payment::query()->where('order_id', $locked->id)->where('status', 'paid')
+                ->update(['status' => 'refunded', 'refunded_at' => $now]);
+
+            $movement = new CashMovement;
+            $movement->cash_session_id = $session->id;
+            $movement->type = 'void';
+            $movement->amount = -$locked->paid_total;
+            $movement->order_id = $locked->id;
+            $movement->reason = $reason;
+            $movement->user_id = $user->id;
+            $movement->save();
+
+            $this->audit->record('order.voided', $locked, [
+                'name' => $locked->number,
+                'amount' => $locked->grand_total,
+                'reason' => $reason,
+            ], $locked->branch_id);
+
+            return $locked;
+        });
+    }
+}

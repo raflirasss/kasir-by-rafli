@@ -1,0 +1,227 @@
+# Development Roadmap — Kasir by Rafli
+
+The platform is built in eight phases. A phase is finished only when its exit
+criteria are met and its tests are green; the next major phase does not start
+while critical tests of the current one fail.
+
+**Current position: Phase 1 complete. Phase 2 in progress: the cash-sale path (catalog, shifts, checkout, receipts, history, voids) is implemented and verified on 2026-12-10; the remaining Phase 2 items are listed under "Not built yet".**
+
+## Phase summary
+
+| Phase | Theme                | Depends on                           |
+| ----- | -------------------- | ------------------------------------ |
+| 1     | Foundation           | —                                    |
+| 2     | Core POS             | 1                                    |
+| 3     | Payment              | 2                                    |
+| 4     | Offline              | 2 (3 for the "no QRIS offline" rule) |
+| 5     | Inventory            | 2                                    |
+| 6     | Restaurant           | 2, 3                                 |
+| 7     | Advanced SaaS        | 2, 5                                 |
+| 8     | Production readiness | all                                  |
+
+## Phase 1 — Foundation (complete)
+
+Scope: project setup, database connection, authentication, tenant management,
+branch management, RBAC, base design system.
+
+### Implementation checklist
+
+- [x] Environment and scaffold (PHP 8.4, Composer, PostgreSQL 17, Laravel 13 React starter kit, Pest)
+- [x] UUID users (users, sessions, passkeys)
+- [x] Tenancy tables (`tenants`, `tenant_settings`, `tenant_users`) with Row Level Security
+- [x] `TenantContext` and `ResolveTenant` middleware (tenant resolved on the server only)
+- [x] `BelongsToTenant` global scope (fail-closed without a tenant)
+- [x] Permission catalog, per-tenant roles, `Authorizer` (Gate integration)
+- [x] Branches CRUD and per-member branch access
+- [x] Onboarding: register a business (tenant + system roles + owner membership + main branch)
+- [x] Team members and email invitations
+- [x] Audit log (append-only)
+- [x] Tenant and branch switcher
+- [x] Neo Brutalism design system (tokens, restyled shadcn/ui primitives)
+- [x] Dashboard bento (business overview from real Phase 1 data)
+- [x] Tenant-isolation test suite (including RLS with the Eloquent scope removed)
+
+### Exit criteria
+
+- Starter-kit auth tests still pass on PostgreSQL.
+- Tests cover: onboarding, tenant resolution and switching, branch CRUD and
+  branch access, role and permission enforcement, invitations (create, accept,
+  expiry, revoke, email mismatch), audit writes.
+- Isolation tests prove a member of tenant A cannot read or modify tenant B's
+  rows through any Phase 1 route, and that RLS blocks access even when the
+  Eloquent scope is bypassed.
+- A test asserts every table with a `tenant_id` column has RLS enabled and
+  forced.
+- `npm run build`, `npm run types:check` and the PHP static checks pass.
+
+### Verification record (2026-12-10)
+
+| Check                                                | Result                                      |
+| ---------------------------------------------------- | ------------------------------------------- |
+| `php artisan test` (Pest, PostgreSQL 17, RLS on)     | 130 passed, 695 assertions                  |
+| `vendor/bin/phpstan analyse` (Larastan level 7)      | 0 errors                                    |
+| `vendor/bin/pint --test`                             | passed                                      |
+| `npm run types:check`, `npm run check`               | passed                                      |
+| `npm run build`                                      | passed                                      |
+| `php artisan tenancy:doctor` (development database)  | all 5 checks OK                             |
+| Manual browser pass (desktop 1280 px, mobile 375 px) | see DEVELOPMENT_LOG.md for what was covered |
+
+### Not covered in Phase 1 (carried forward)
+
+- No Playwright end-to-end tests yet; the browser pass was manual.
+- Dark mode uses the same tokens and renders, but was only spot-checked.
+- Starter-kit screens that were not redesigned still have English copy:
+  password reset, two-factor challenge, and the account settings pages.
+- `lang/id` validation messages are not installed, so framework validation
+  errors appear in English; custom messages are Indonesian.
+- Never run against Supabase: no credentials were available. The connection
+  rules are documented in ARCHITECTURE.md §3.4 and checked by `tenancy:doctor`.
+- `docker-compose.yml` was written but not run (no Docker on the dev machine).
+
+## Phase 2 — Core POS (in progress)
+
+Scope: product catalog, categories, POS interface, cart, checkout, cash
+payment, receipts, cashier shifts (cash sessions), transaction history.
+
+### Built (2026-12-10)
+
+- [x] Catalog module: tax rates (basis points, inclusive/exclusive), categories,
+      products with variants (a product without variants has one implicit
+      variant), SKU and barcode unique per business, archive instead of delete
+- [x] Sales module: cash sessions (shifts) with an append-only cash ledger,
+      cash in/out with reasons, closing with expected vs counted and the
+      difference recorded
+- [x] Checkout in one transaction: server-side prices and taxes, the shown
+      total is compared (a stale total is refused), snapshots on every line,
+      idempotent `client_uuid`, order numbers per branch and business day
+- [x] Order status and payment status as separate columns
+- [x] Void while the shift is open: permission `order.void`, reason required,
+      negative cash movement, record kept
+- [x] Transaction history with filters and totals, branch-limited
+- [x] Receipts at 58 mm and 80 mm (browser print), in the branch's time zone
+- [x] POS screen: search, category filter, barcode/SKU entry, variants, notes,
+      keyboard shortcuts (`/` search, `F2` pay), quick-cash buttons, cart kept
+      across reloads with its checkout id
+- [x] Permissions `catalog.view`, `catalog.manage`, `pos.use`, `order.view`,
+      `order.void`, `shift.view`; upgrade migration grants them to existing
+      businesses' built-in roles
+- [x] Financial rows cannot be deleted at the database level (no RLS delete
+      policy); order lines and cash movements cannot be updated
+
+### Exit criteria status
+
+| Criterion                                               | Status                                                       |
+| ------------------------------------------------------- | ------------------------------------------------------------ |
+| Checkout in one transaction with server-computed totals | met (tests)                                                  |
+| Lines snapshot name, price, tax and cost                | met (tests)                                                  |
+| Shift expected vs counted is correct                    | met (tests + browser)                                        |
+| Void requires permission                                | met (tests + browser)                                        |
+| Receipt at 58 mm and 80 mm                              | met: renders; printing on a real thermal printer not checked |
+| Tests for every operation                               | met: 58 new tests                                            |
+| First Playwright E2E for the cash sale path             | met: `tests/e2e/cash-sale.spec.ts` (Chromium)                |
+
+### Verification record (2026-12-10)
+
+| Check                                            | Result                                  |
+| ------------------------------------------------ | --------------------------------------- |
+| Pest, full suite on PostgreSQL 17 (RLS enforced) | 188 passed, 1133 assertions             |
+| PHPStan level 7 / Pint                           | 0 errors / clean                        |
+| TypeScript, lint, production build               | pass                                    |
+| `tenancy:doctor` after the Phase 2 migrations    | all new tables have forced RLS          |
+| Browser: cashier opens shift, sells, cash-out    | OK (Rp 53.900 sale, change Rp 46.100)   |
+| Browser: owner creates product, voids sale       | OK; shift expected cash Rp 185.000      |
+| Browser: receipt page (80 mm)                    | OK; lines, tax, cash and change correct |
+
+E2E (added the same day): `npm run test:e2e` runs `tests/e2e/cash-sale.spec.ts`
+in Chromium against a server on port 8010 and the `kasir_e2e` database,
+which is wiped and re-seeded on every run. It covers: cashier opens a shift,
+picks a variant, adds an item by SKU, pays with F2 and gets the right change,
+finds the sale in history and on the receipt, cannot void; the owner voids
+it and the shift's expected cash returns to the opening float. Passed twice
+in a row; a deliberately wrong expected amount made it fail.
+
+Found during verification and fixed: the shift detail page failed with an
+ambiguous SQL column (caught by a test); receipts opened the print dialog
+automatically, which froze an embedded browser, so auto-print is now only
+used by the print buttons (`?print=1`); receipt lines showed after-tax
+amounts that did not add up to the subtotal.
+
+### Not built yet (still Phase 2 scope)
+
+- Hold and resume transactions (POS-3)
+- Modifiers and modifier groups (CAT-2, second half)
+- Discounts (CAT-5) and service charge (POS-2)
+- Branch-specific prices (CAT-4), units, product images (CAT-1)
+- Digital receipt (send/share) and receipt branding settings
+- Closing someone else's abandoned shift (only the cashier can close theirs)
+- In the browser, not exercised: closing a shift through the dialog, editing a
+  product's variants, the tax dialog's percent parsing (all covered by HTTP
+  tests except the percent parsing, which is client-side only)
+
+## Phase 3 — Payment
+
+Scope: payment gateway abstraction, Midtrans or Xendit integration, dynamic
+QRIS, webhook verification, reconciliation, refund workflow.
+
+Exit criteria: payments become `paid` only via verified webhook or server-side
+status query; tests for invalid signature, duplicate webhook, wrong amount,
+wrong reference, expiry and refund; provider sandbox verified with real
+sandbox credentials supplied by the owner (none are invented).
+
+## Phase 4 — Offline
+
+Scope: PWA, IndexedDB, offline cash transactions, synchronisation engine,
+conflict handling.
+
+Exit criteria: idempotent sync (replaying an operation creates nothing new);
+server re-validates tenant, branch, product and price; conflicts produce
+explicit records; QRIS is blocked offline; sync status is visible in the UI;
+E2E test with the network disabled.
+
+## Phase 5 — Inventory
+
+Scope: stock ledger, stock adjustment, suppliers, purchase orders, receiving,
+inventory reports (plus opname, transfers, recipes/BOM for food businesses).
+
+Exit criteria: balances always equal the sum of ledger movements; concurrent
+sales do not corrupt balances; sales and refunds post movements; tests for
+each movement type.
+
+## Phase 6 — Restaurant
+
+Scope: table management, QR ordering, Kitchen Display System, queue
+management, realtime updates (Laravel Reverb).
+
+Exit criteria: QR tokens are opaque and rotatable; public ordering cannot reach
+another table, branch or tenant; realtime channels are authorised per tenant
+and branch; queue numbering is configurable per branch and session.
+
+## Phase 7 — Advanced SaaS
+
+Scope: customer management, loyalty, analytics, subscription plans, feature
+entitlements, multi-branch management.
+
+Exit criteria: entitlements enforce branch/employee/terminal limits; reports
+reconcile with orders and payments; revenue and profit are reported
+separately; subscription billing is isolated from POS payments.
+
+## Phase 8 — Production readiness
+
+Scope: security testing, performance testing, backup and recovery, monitoring,
+deployment, documentation.
+
+Exit criteria: documented and rehearsed restore; load test of the checkout
+path; dependency and security review; deployment images and runbooks.
+
+## Deferred items (known, not forgotten)
+
+| Item                                                            | When                                                | Why deferred                                                                          |
+| --------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| Laravel Sanctum install                                         | With the first `/api/v1` endpoint (Phase 2/4)       | Phase 1 is session-based Inertia only; no unused dependency                           |
+| Redis (cache/queue) and Laravel Reverb                          | Redis with production deployment; Reverb in Phase 6 | Database drivers are sufficient for Phase 1                                           |
+| Docker application image                                        | Phase 8                                             | Docker is not available on the current dev machine, so an image could not be verified |
+| i18n extraction to translation files                            | Before a second language is added                   | UI copy is Indonesian and kept out of business logic                                  |
+| Subscription plans and entitlements                             | Phase 7                                             | Tenants have no plan column yet                                                       |
+| Branch-scoped roles                                             | After Phase 2, on demand                            | Roles are tenant-wide; branch access is a separate list                               |
+| Supabase connection                                             | When credentials are provided                       | Local PostgreSQL 17 is used; no credentials are invented                              |
+| Indonesian copy for remaining starter-kit screens and `lang/id` | Phase 2, with the i18n decision                     | Not part of the Phase 1 flows                                                         |
