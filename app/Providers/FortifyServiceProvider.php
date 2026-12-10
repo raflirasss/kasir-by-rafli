@@ -50,7 +50,7 @@ class FortifyServiceProvider extends ServiceProvider
     private function configureViews(): void
     {
         Fortify::loginView(fn (Request $request) => Inertia::render('auth/login', [
-            'canResetPassword' => Features::enabled(Features::resetPasswords()),
+            'canResetPassword' => Features::enabled(Features::resetPasswords()) && config('kasir.mail_enabled'),
             'status' => $request->session()->get('status'),
             'googleLogin' => GoogleAuthController::enabled(),
         ]));

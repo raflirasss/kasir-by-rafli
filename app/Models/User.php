@@ -41,6 +41,16 @@ class User extends Authenticatable implements MustVerifyEmail, PasskeyUser
     use HasFactory, HasUuids, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
 
     /**
+     * With email verification switched off (config kasir.email_verification)
+     * every account counts as verified: the `verified` middleware lets it
+     * through and no verification email is sent on sign-up.
+     */
+    public function hasVerifiedEmail(): bool
+    {
+        return ! config('kasir.email_verification') || $this->email_verified_at !== null;
+    }
+
+    /**
      * Get the attributes that should be cast.
      *
      * @return array<string, string>

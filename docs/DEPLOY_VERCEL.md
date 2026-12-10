@@ -87,9 +87,11 @@ Google Cloud: `https://kasir.rafliras.site/auth/google/callback`. Lalu isi
 
 - **Tidak ada realtime (WebSocket)**: dapur, antrean, dan POS memperbarui
   data otomatis setiap beberapa detik (polling). Tetap berfungsi.
-- **Email tidak terkirim**, hanya dicatat di log: daftar pakai email tidak
-  bisa diverifikasi. Login Google dan akun demo tetap bisa. Layanan email
-  gratis (misalnya Resend) bisa ditambahkan nanti.
+- **Email tidak terkirim** (hanya dicatat di log). Karena itu verifikasi
+  email dimatikan (`EMAIL_VERIFICATION=false`): akun baru langsung bisa
+  dipakai, tapi orang bisa daftar pakai email siapa saja. Link "Lupa kata
+  sandi?" disembunyikan (`MAIL_ENABLED=false`). Kalau nanti pasang layanan
+  email (misalnya Resend), ubah keduanya jadi `true`.
 - **Supabase gratis dijeda** kalau tidak ada aktivitas seminggu. Buka
   dashboard Supabase lalu klik **Restore** untuk menyalakan lagi.
 - Cocok untuk portofolio, bukan untuk trafik besar.
@@ -136,4 +138,6 @@ BROADCAST_CONNECTION=null
 FILESYSTEM_DISK=local
 MAIL_MAILER=log
 COMPOSER_NO_DEV=1
+EMAIL_VERIFICATION=false
+MAIL_ENABLED=false
 ```

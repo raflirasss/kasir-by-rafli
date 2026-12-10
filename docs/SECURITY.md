@@ -36,6 +36,10 @@ forgotten `WHERE tenant_id`).
   must not appear in known breaches (owner decision: 12 with symbols was too
   strict for a demo). The register form shows a strength hint (Lemah / Kuat /
   Sangat kuat); the server rule is what counts.
+- `EMAIL_VERIFICATION=false` (the portfolio site, which cannot send email)
+  treats every account as verified, so an address is not proven to belong to
+  whoever signed up. Google sign-in still links only Google-verified emails
+  and wipes the password of an unverified local account it links.
 - User ids are UUIDs.
 
 Planned: Sanctum device tokens bound to tenant, branch and device (Phase 2/4);
