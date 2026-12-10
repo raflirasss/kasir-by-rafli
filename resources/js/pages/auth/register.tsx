@@ -5,18 +5,26 @@ import TextLink from '@/components/text-link';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { GoogleButton, OrDivider } from '@/components/google-button';
 import { Spinner } from '@/components/ui/spinner';
 import { login } from '@/routes';
 import { store } from '@/routes/register';
 
 type Props = {
     passwordRules: string;
+    googleLogin: boolean;
 };
 
-export default function Register({ passwordRules }: Props) {
+export default function Register({ passwordRules, googleLogin }: Props) {
     return (
         <>
             <Head title="Daftar" />
+            {googleLogin && (
+                <div className="mb-6 grid gap-6">
+                    <GoogleButton />
+                    <OrDivider label="atau daftar dengan email" />
+                </div>
+            )}
             <Form
                 {...store.form()}
                 resetOnSuccess={['password', 'password_confirmation']}

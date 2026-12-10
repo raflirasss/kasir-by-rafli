@@ -348,6 +348,39 @@ UU PDP No. 27/2022:
   tables; the ledger is append-only and customers cannot be deleted at the
   database level.
 
+## 8g. Google sign-in and Supabase — built (2026-12-10)
+
+**Google sign-in** (OAuth 2.0 + OpenID Connect via Laravel Socialite):
+
+- Laravel stays the authentication layer; the OAuth `state` is checked by
+  Socialite against the session (CSRF on the callback). Only the Google
+  account id is stored; no access or refresh tokens.
+- Only addresses Google reports as verified are accepted.
+- **Account pre-hijacking**: linking to an existing account whose email
+  was never verified first removes its password, two-factor secret,
+  passkeys and sessions.
+- An address already linked to another Google account is refused, not
+  re-linked.
+- Two-factor authentication is still required after Google.
+- Password-less accounts confirm sensitive pages by signing in at Google
+  again (`prompt=login`) with the same Google account; only then can a
+  first password be set.
+- Client secret only in `.env`; routes return 404 when unconfigured;
+  throttled to 10 a minute.
+
+**Supabase** (managed PostgreSQL only):
+
+- The app connects as its own role without BYPASSRLS, never as `postgres`
+  or `service_role`; `tenancy:doctor` checks it.
+- The Data API roles (`anon`, `authenticated`, `service_role`) have no
+  privileges on the application's tables (migration
+  `close_supabase_data_api`, checked by `tenancy:doctor`); turning the Data
+  API off is recommended as a second lock.
+- Session pooler only: the transaction pooler would share PostgreSQL
+  sessions, and with them the tenant context, between clients;
+  `tenancy:doctor` fails on port 6543.
+- TLS to the database: `DB_SSLMODE=require`.
+
 ## 9. Audit logging — built (Phase 1)
 
 - State-changing actions write an `audit_logs` row in the same transaction

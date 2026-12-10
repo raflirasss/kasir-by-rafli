@@ -6,6 +6,47 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Google sign-in and Supabase preparation
+
+### Decisions
+
+1. **Google through Laravel Socialite, not Supabase Auth**: Laravel stays
+   the authentication and authorization layer (master prompt); two-factor,
+   passkeys, invitations and tenant context keep working unchanged.
+2. **Supabase as PostgreSQL only**, through the session pooler, as a role
+   without BYPASSRLS; Data API roles stripped of table privileges.
+3. Accounts made with Google have no password until they set one; they
+   confirm sensitive pages with Google.
+4. Linking by email only for Google-verified addresses; unverified local
+   accounts are cleaned before linking (pre-hijacking).
+
+### Problems found
+
+- A validation closure on an absent field never runs: setting a first
+  password skipped the "confirmed recently" check. Moved to the request's
+  `after()` hook; the test now proves it is refused without confirmation.
+- The Socialite test fake is not a `GoogleProvider`; the controller types
+  its provider loosely.
+- Security settings and the confirm page were still in English (starter
+  kit); translated while adding the password-less mode.
+
+### Verified
+
+- `GoogleLoginTest` (7 tests, Google faked): button/routes only when
+  configured; new account; linking a verified account; cleaning an
+  unverified one; refusals (unverified Google email, address linked
+  elsewhere, cancelled); two-factor still required; confirm with Google and
+  set a first password.
+- `tenancy:doctor` with the new pooler and Data API checks passes locally.
+
+### Not verified
+
+- A real Google sign-in (needs the owner's OAuth client) and a real
+  Supabase project (needs the owner's project); the hardening migration has
+  only run where the Supabase roles do not exist.
+
+---
+
 ## 2026-12-10 — Phase 7 closed without plans and billing
 
 Owner's decision: the project is a portfolio piece and stays free to use

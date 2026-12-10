@@ -35,4 +35,12 @@ return [
         ],
     ],
 
+    // "Lanjutkan dengan Google" (OAuth 2.0 / OpenID Connect, Laravel Socialite).
+    // Empty client id: the button is hidden and the routes answer 404.
+    'google' => [
+        'client_id' => env('GOOGLE_CLIENT_ID'),
+        'client_secret' => env('GOOGLE_CLIENT_SECRET'),
+        'redirect' => env('GOOGLE_REDIRECT_URI', rtrim((string) env('APP_URL', 'http://localhost'), '/').'/auth/google/callback'),
+    ],
+
 ];

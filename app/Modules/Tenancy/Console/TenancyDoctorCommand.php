@@ -54,6 +54,34 @@ class TenancyDoctorCommand extends Command
             $unprotected,
         );
 
+        // Tenant context lives in session variables, so every request needs a
+        // database session of its own. A transaction-mode pooler (Supabase
+        // port 6543) hands sessions from one client to another.
+        $host = (string) config('database.connections.pgsql.host');
+        $port = (string) config('database.connections.pgsql.port');
+
+        $this->check(
+            ! (str_contains($host, 'pooler.supabase.com') && $port === '6543'),
+            'Not connected through a transaction-mode pooler (use the session pooler, port 5432)',
+            $host.':'.$port,
+        );
+
+        // Supabase's Data API roles must not reach the application's tables.
+        $exposed = (string) DB::scalar(<<<'SQL'
+            SELECT coalesce(string_agg(DISTINCT c.relname, ', ' ORDER BY c.relname), '')
+            FROM pg_class c
+            JOIN pg_namespace n ON n.oid = c.relnamespace AND n.nspname = current_schema()
+            CROSS JOIN pg_roles r
+            WHERE c.relkind = 'r' AND r.rolname IN ('anon', 'authenticated', 'service_role')
+              AND has_table_privilege(r.oid, c.oid, 'SELECT, INSERT, UPDATE, DELETE')
+        SQL);
+
+        $this->check(
+            $exposed === '',
+            'No public API role (anon, authenticated, service_role) can use the tables',
+            $exposed,
+        );
+
         $this->check(
             $context->runAsSystem(fn (): bool => $this->session()['bypass']),
             'System context enables the bypass in the database session',

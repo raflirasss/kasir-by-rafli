@@ -24,6 +24,8 @@ trait PasswordValidationRules
      */
     protected function currentPasswordRules(): array
     {
+        // An account without a password (made with Google) fails `current_password`
+        // by design: it sets a password in Settings > Security first.
         return ['required', 'string', 'current_password'];
     }
 }

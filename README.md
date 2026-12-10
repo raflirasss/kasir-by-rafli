@@ -45,6 +45,8 @@ monolith with an Inertia + React front end.
   transfers between branches with stock in transit
 - Restaurant: tables, takeaway or dine in, queue numbers, and a kitchen
   display that follows each order from new to collected
+- Sign in with email and password, passkey, or "Lanjutkan dengan Google"
+  (set up in [docs/GOOGLE_LOGIN.md](docs/GOOGLE_LOGIN.md))
 - Customers and loyalty points (with consent; download and erase on
   request), points as a payment method, given back on void or refund
 - Reports: sales, refunds, payment methods, products, branches, cashiers,
@@ -176,13 +178,15 @@ requests. Rules for adding a module are in [docs/ARCHITECTURE.md](docs/ARCHITECT
 
 ## Documentation
 
-| Document                                              | Contents                                        |
-| ----------------------------------------------------- | ----------------------------------------------- |
-| [PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md)       | What the product is and where it stands         |
-| [PRD.md](docs/PRD.md)                                 | Requirements by module and phase                |
-| [ARCHITECTURE.md](docs/ARCHITECTURE.md)               | Modular monolith, tenancy, authorization, risks |
-| [DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md)         | Schema, ERD, constraints, later-phase design    |
-| [API_DESIGN.md](docs/API_DESIGN.md)                   | Routes and API conventions                      |
-| [SECURITY.md](docs/SECURITY.md)                       | Threat model, controls and their status, UU PDP |
-| [DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) | Phases, exit criteria, verification record      |
-| [DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md)         | Dated log of decisions, problems and fixes      |
+| Document                                              | Contents                                          |
+| ----------------------------------------------------- | ------------------------------------------------- |
+| [PROJECT_OVERVIEW.md](docs/PROJECT_OVERVIEW.md)       | What the product is and where it stands           |
+| [PRD.md](docs/PRD.md)                                 | Requirements by module and phase                  |
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md)               | Modular monolith, tenancy, authorization, risks   |
+| [DATABASE_DESIGN.md](docs/DATABASE_DESIGN.md)         | Schema, ERD, constraints, later-phase design      |
+| [API_DESIGN.md](docs/API_DESIGN.md)                   | Routes and API conventions                        |
+| [SECURITY.md](docs/SECURITY.md)                       | Threat model, controls and their status, UU PDP   |
+| [DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md) | Phases, exit criteria, verification record        |
+| [DEVELOPMENT_LOG.md](docs/DEVELOPMENT_LOG.md)         | Dated log of decisions, problems and fixes        |
+| [SUPABASE.md](docs/SUPABASE.md)                       | Supabase (free) as the database, step by step     |
+| [GOOGLE_LOGIN.md](docs/GOOGLE_LOGIN.md)               | Google OAuth client for "Lanjutkan dengan Google" |

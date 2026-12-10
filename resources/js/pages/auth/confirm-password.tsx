@@ -1,4 +1,5 @@
-import { Form, Head } from '@inertiajs/react';
+import { Form, Head, usePage } from '@inertiajs/react';
+import { GoogleButton, OrDivider } from '@/components/google-button';
 import InputError from '@/components/input-error';
 import PasswordInput from '@/components/password-input';
 import { Button } from '@/components/ui/button';
@@ -11,56 +12,84 @@ import {
 } from '@/actions/Laravel/Passkeys/Http/Controllers/PasskeyConfirmationController';
 import PasskeyVerify from '@/components/passkey-verify';
 
-export default function ConfirmPassword() {
+type Props = {
+    /** False for accounts made with Google that have not set a password. */
+    hasPassword?: boolean;
+    googleConfirm?: boolean;
+};
+
+export default function ConfirmPassword({
+    hasPassword = true,
+    googleConfirm = false,
+}: Props) {
+    const errors = usePage().props.errors as Record<string, string>;
+
     return (
         <>
-            <Head title="Confirm password" />
+            <Head title="Konfirmasi" />
+
+            {googleConfirm && (
+                <div className="mb-6 grid gap-6">
+                    <GoogleButton label="Konfirmasi dengan Google" />
+                    <InputError message={errors.google} />
+                    {hasPassword && <OrDivider />}
+                </div>
+            )}
 
             <PasskeyVerify
                 routes={{
                     options: confirmOptions(),
                     submit: confirmStore(),
                 }}
-                label="Confirm with passkey"
-                loadingLabel="Confirming..."
-                separator="Or confirm with password"
+                label="Konfirmasi dengan passkey"
+                loadingLabel="Mengonfirmasi..."
+                separator={hasPassword ? 'Atau dengan kata sandi' : undefined}
             />
 
-            <Form {...store.form()} resetOnSuccess={['password']}>
-                {({ processing, errors }) => (
-                    <div className="space-y-6">
-                        <div className="grid gap-2">
-                            <Label htmlFor="password">Password</Label>
-                            <PasswordInput
-                                id="password"
-                                name="password"
-                                placeholder="Password"
-                                autoComplete="current-password"
-                                autoFocus
-                            />
+            {hasPassword ? (
+                <Form {...store.form()} resetOnSuccess={['password']}>
+                    {({ processing, errors: formErrors }) => (
+                        <div className="space-y-6">
+                            <div className="grid gap-2">
+                                <Label htmlFor="password">Kata sandi</Label>
+                                <PasswordInput
+                                    id="password"
+                                    name="password"
+                                    placeholder="Kata sandi"
+                                    autoComplete="current-password"
+                                    autoFocus
+                                />
 
-                            <InputError message={errors.password} />
-                        </div>
+                                <InputError message={formErrors.password} />
+                            </div>
 
-                        <div className="flex items-center">
-                            <Button
-                                className="w-full"
-                                disabled={processing}
-                                data-test="confirm-password-button"
-                            >
-                                {processing && <Spinner />}
-                                Confirm password
-                            </Button>
+                            <div className="flex items-center">
+                                <Button
+                                    className="w-full"
+                                    disabled={processing}
+                                    data-test="confirm-password-button"
+                                >
+                                    {processing && <Spinner />}
+                                    Konfirmasi
+                                </Button>
+                            </div>
                         </div>
-                    </div>
-                )}
-            </Form>
+                    )}
+                </Form>
+            ) : (
+                !googleConfirm && (
+                    <p className="text-sm text-muted-foreground">
+                        Akun ini belum punya kata sandi dan masuk dengan Google
+                        sedang tidak tersedia. Hubungi pemilik aplikasi.
+                    </p>
+                )
+            )}
         </>
     );
 }
 
 ConfirmPassword.layout = {
-    title: 'Confirm password',
+    title: 'Konfirmasi dulu',
     description:
-        'This is a secure area of the application. Please confirm your password before continuing.',
+        'Bagian ini sensitif. Konfirmasi bahwa ini memang Anda sebelum melanjutkan.',
 };

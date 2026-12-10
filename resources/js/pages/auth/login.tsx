@@ -1,4 +1,5 @@
 import { Form, Head } from '@inertiajs/react';
+import { GoogleButton, OrDivider } from '@/components/google-button';
 import InputError from '@/components/input-error';
 import PasskeyVerify from '@/components/passkey-verify';
 import PasswordInput from '@/components/password-input';
@@ -15,9 +16,14 @@ import { request } from '@/routes/password';
 type Props = {
     status?: string;
     canResetPassword: boolean;
+    googleLogin: boolean;
 };
 
-export default function Login({ status, canResetPassword }: Props) {
+export default function Login({
+    status,
+    canResetPassword,
+    googleLogin,
+}: Props) {
     return (
         <>
             <Head title="Masuk" />
@@ -25,6 +31,13 @@ export default function Login({ status, canResetPassword }: Props) {
             {status && (
                 <div className="mb-4 rounded-md border-2 border-foreground bg-lilac px-3 py-2 text-sm font-medium text-ink">
                     {status}
+                </div>
+            )}
+
+            {googleLogin && (
+                <div className="mb-6 grid gap-6">
+                    <GoogleButton />
+                    <OrDivider />
                 </div>
             )}
 
