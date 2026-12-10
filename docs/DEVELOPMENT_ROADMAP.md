@@ -4,7 +4,7 @@ The platform is built in eight phases. A phase is finished only when its exit
 criteria are met and its tests are green; the next major phase does not start
 while critical tests of the current one fail.
 
-**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) is next.**
+**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) part 1 built; part 2 (QR ordering, pay later) is next.**
 
 ## Phase summary
 
@@ -377,6 +377,47 @@ management, realtime updates (Laravel Reverb).
 Exit criteria: QR tokens are opaque and rotatable; public ordering cannot reach
 another table, branch or tenant; realtime channels are authorised per tenant
 and branch; queue numbering is configurable per branch and session.
+
+### Part 1 built (2026-12-10)
+
+- [x] Tables per branch (name unique per branch, area, seats, in use or
+      not; archived, never deleted)
+- [x] Takeaway or dine in on every sale, with optional table and name to
+      call; kept on the order (table name snapshotted), shown on the
+      receipt and the order page; offline sales carry them too
+- [x] Queue numbers per branch, optional, restarting every day or every
+      shift (one atomic counter per branch and scope)
+- [x] Kitchen display (`/kitchen`): one ticket per order with kitchen
+      lines, new → preparing → ready → collected, oldest first, age in
+      minutes, refreshed every 5 s (Inertia polling); a stale tap from a
+      second screen is refused; a void takes an open ticket off
+- [x] Products choose "send to kitchen" (default on); each sold line keeps
+      whether it went to the kitchen
+- [x] Permissions `restaurant.manage` (tables, kitchen/queue settings;
+      manager) and `kitchen.use` (manager, cashier); a custom "Dapur" role
+      can hold `kitchen.use` alone
+- [x] Demo: Pusat has six tables, kitchen display and queue numbers on;
+      croissants skip the kitchen
+
+Checks: Pest 271 passed (1992 assertions; new `RestaurantTest`, 8 tests),
+PHPStan 0, TypeScript/lint/build pass, Playwright 7/7 (adds a dine-in sale
+with table, name and queue number followed through the kitchen display).
+Browser: settings, a table, a dine-in sale (queue 1, table A1), the ticket
+on the kitchen display.
+
+### Part 2 (next)
+
+- [ ] QR code per table: opaque, hashed, rotatable token; public menu and
+      ordering without login; rate limited; cannot reach another table,
+      branch or tenant
+- [ ] Open bills: order now, pay later (needed for QR orders); orders
+      confirmed by staff before they reach the kitchen
+
+### Part 3
+
+- [ ] Realtime with Laravel Reverb (private channels per tenant and branch)
+      replacing polling; public queue display screen with an opaque key
+- [ ] Kitchen stations, per-item status
 
 ## Phase 7 — Advanced SaaS
 

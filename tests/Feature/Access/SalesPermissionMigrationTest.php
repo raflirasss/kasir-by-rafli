@@ -24,7 +24,8 @@ test('the upgrade migration grants catalog and sales permissions to built-in rol
 
     $keys = fn (Role $role): array => tenancy()->runAs($business->tenant, fn () => $role->permissions()->pluck('key')->sort()->values()->all());
 
-    expect($keys($business->role('cashier')))->toBe(['order.view', 'pos.use'])
+    // kitchen.use was added to the cashier template later (Phase 6).
+    expect($keys($business->role('cashier')))->toBe(['kitchen.use', 'order.view', 'pos.use'])
         ->and($keys($business->role('manager')))->toContain('catalog.manage', 'order.void', 'shift.view')
         ->and($keys($business->role('admin')))->toContain('catalog.manage', 'pos.use', 'order.void', 'shift.view')
         ->and($keys($custom))->toBe(['audit.view']);

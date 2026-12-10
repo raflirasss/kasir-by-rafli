@@ -307,6 +307,21 @@ Orders and transfers are `enableNoDelete` (status changes, no delete);
 receipts and transfer lines are append-only. All foreign keys are
 composite on `(tenant_id, id)`.
 
+## Part A7 — Phase 6 schema, part 1 (restaurant)
+
+Migrations `2026_12_16_000001` and `…000002` (grants `restaurant.manage`,
+`kitchen.use`).
+
+| Table / column                                                                          | Notes                                                                                                                                |
+| --------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `branches.kitchen_enabled`, `queue_enabled`, `queue_reset`                              | per-branch opt-in; `queue_reset` `daily` or `shift`                                                                                  |
+| `products.sends_to_kitchen`                                                             | default true                                                                                                                         |
+| `order_items.to_kitchen`                                                                | decided at the sale, so later product changes do not rewrite old tickets                                                             |
+| `dining_tables`                                                                         | branch, name (unique per branch among non-archived), area, seats 1–99, active, order; soft delete; unique `(tenant, branch, id)`     |
+| `orders.service_type`, `dining_table_id`, `table_name`, `queue_number`, `customer_name` | check: type `takeaway`/`dine_in`, a table only for dine in; FK `(tenant, branch, table)` so a table of another branch cannot be used |
+| `queue_sequences`                                                                       | PK (tenant, branch, scope); scope `d:{date}` or `s:{shift}`                                                                          |
+| `kitchen_tickets`                                                                       | one per order; status `new preparing ready served cancelled` with timestamps tied to status by a check; no delete                    |
+
 ## Part B — Later phases (conceptual, reviewed, not yet migrated)
 
 All tables below carry `id`, `tenant_id`, timestamps, and RLS unless noted.

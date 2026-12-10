@@ -52,6 +52,11 @@ use LogicException;
  * @property CarbonImmutable|null $offline_sold_at
  * @property CarbonImmutable|null $synced_at
  * @property int $adjustment_total
+ * @property string $service_type takeaway | dine_in
+ * @property string|null $dining_table_id
+ * @property string|null $table_name
+ * @property int|null $queue_number
+ * @property string|null $customer_name
  * @property-read Refund|null $refund
  * @property-read Branch $branch
  * @property-read User $cashier
@@ -84,6 +89,7 @@ class Order extends Model
             'offline_sold_at' => 'immutable_datetime',
             'synced_at' => 'immutable_datetime',
             'adjustment_total' => 'integer',
+            'queue_number' => 'integer',
             'created_at' => 'immutable_datetime',
             'subtotal' => 'integer',
             'tax_total' => 'integer',

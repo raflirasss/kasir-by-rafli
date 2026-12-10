@@ -24,6 +24,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property bool $is_main
  * @property bool $is_active
  * @property int $service_charge_bp Service charge in basis points (0 = none).
+ * @property bool $kitchen_enabled Orders go to the kitchen display.
+ * @property bool $queue_enabled Orders get a queue number.
+ * @property string $queue_reset daily | shift
  */
 #[Fillable(['name', 'code', 'phone', 'address', 'city', 'timezone', 'service_charge_bp'])]
 class Branch extends Model
@@ -35,6 +38,9 @@ class Branch extends Model
         'is_main' => false,
         'is_active' => true,
         'service_charge_bp' => 0,
+        'kitchen_enabled' => false,
+        'queue_enabled' => false,
+        'queue_reset' => 'daily',
     ];
 
     /**
@@ -46,6 +52,8 @@ class Branch extends Model
             'is_main' => 'boolean',
             'is_active' => 'boolean',
             'service_charge_bp' => 'integer',
+            'kitchen_enabled' => 'boolean',
+            'queue_enabled' => 'boolean',
         ];
     }
 

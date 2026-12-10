@@ -10,6 +10,7 @@ use App\Modules\Catalog\Actions\SaveProduct;
 use App\Modules\Catalog\Models\Category;
 use App\Modules\Catalog\Models\Discount;
 use App\Modules\Catalog\Models\ModifierGroup;
+use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Catalog\Models\TaxRate;
 use App\Modules\Inventory\Actions\SaveRecipe;
@@ -17,6 +18,7 @@ use App\Modules\Inventory\Models\InventoryItem;
 use App\Modules\Inventory\Models\Supplier;
 use App\Modules\Inventory\Support\StockLedger;
 use App\Modules\Onboarding\Actions\RegisterBusiness;
+use App\Modules\Restaurant\Models\DiningTable;
 use App\Modules\Tenancy\Models\TenantUser;
 use App\Modules\Tenancy\Support\TenantContext;
 use Illuminate\Database\Seeder;
@@ -90,6 +92,7 @@ class DemoSeeder extends Seeder
 
             $this->seedCatalog();
             $this->seedInventory();
+            $this->seedRestaurant();
         });
     }
 
@@ -230,5 +233,32 @@ class DemoSeeder extends Seeder
             $supplier->note = $note;
             $supplier->save();
         }
+    }
+
+    /**
+     * The main branch runs as a café with tables, a kitchen display and
+     * queue numbers; Dago stays a simple counter.
+     */
+    private function seedRestaurant(): void
+    {
+        $main = Branch::query()->where('is_main', true)->firstOrFail();
+        $main->kitchen_enabled = true;
+        $main->queue_enabled = true;
+        $main->save();
+
+        $tables = [['A1', 'Dalam', 2], ['A2', 'Dalam', 2], ['A3', 'Dalam', 4], ['A4', 'Dalam', 4], ['T1', 'Teras', 4], ['T2', 'Teras', 6]];
+
+        foreach ($tables as $position => [$name, $area, $seats]) {
+            $table = new DiningTable;
+            $table->branch_id = $main->id;
+            $table->name = $name;
+            $table->area = $area;
+            $table->seats = $seats;
+            $table->sort_order = $position;
+            $table->save();
+        }
+
+        // Ready-made: handed over from the display case, not cooked.
+        Product::query()->where('name', 'Croissant Butter')->update(['sends_to_kitchen' => false]);
     }
 }

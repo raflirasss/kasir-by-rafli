@@ -252,6 +252,19 @@ is informational.
   handled only from its own branch, a transfer only from its two branches;
   receiving is for the destination, cancelling for the sender.
 
+## 8b. Restaurant — built (Phase 6, part 1)
+
+- The table id from the till is looked up in the current branch and must be
+  in use; the composite foreign key `(tenant, branch, table)` refuses a
+  table of another branch even if that check were bypassed. Offline sales
+  whose table was removed keep "dine in" without a table rather than being
+  lost.
+- Kitchen tickets are changed only by their branch and only one step at a
+  time from the status the screen showed (row lock), so two screens cannot
+  skip or repeat a step. Tickets are never deleted.
+- `kitchen.use` gives a kitchen screen without cash, sales or settings.
+- No public (unauthenticated) route exists yet; QR ordering comes in part 2.
+
 ## 9. Audit logging — built (Phase 1)
 
 - State-changing actions write an `audit_logs` row in the same transaction

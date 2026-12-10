@@ -52,6 +52,7 @@ import { formatNumber, formatRupiah, quote, uuid } from '@/lib/money';
 import type { DiscountRule } from '@/lib/money';
 import { deviceId, enqueue } from '@/lib/offline-queue';
 import { cacheCashierPage } from '@/lib/pwa';
+import { cn } from '@/lib/utils';
 import { pos } from '@/routes';
 import { receipt } from '@/routes/orders';
 import { checkout } from '@/routes/pos';
@@ -95,8 +96,30 @@ type Shift = {
     orders: number;
 };
 
+type DiningTable = { id: string; name: string; area: string | null };
+
+type PosBranch = {
+    id: string;
+    name: string;
+    service_charge_bp: number;
+    queue_enabled: boolean;
+};
+
+type Service = {
+    type: 'takeaway' | 'dine_in';
+    tableId: string | null;
+    customerName: string;
+};
+
+const NO_SERVICE: Service = {
+    type: 'takeaway',
+    tableId: null,
+    customerName: '',
+};
+
 type Props = {
-    branch: { id: string; name: string; service_charge_bp: number } | null;
+    branch: PosBranch | null;
+    tables: DiningTable[];
     shift: Shift | null;
     discounts: Discount[];
     categories: { id: string; name: string }[];
@@ -121,6 +144,8 @@ type Sale = {
     card: number;
     change: number;
     replayed: boolean;
+    queue_number?: number | null;
+    table_name?: string | null;
     /** Saved on this device, not yet on the server. */
     offline?: boolean;
 };
@@ -463,6 +488,107 @@ function ProductPicker({
     );
 }
 
+function servicePayload(service: Service) {
+    return {
+        service_type: service.type,
+        table_id: service.type === 'dine_in' ? service.tableId : null,
+        customer_name: service.customerName.trim() || null,
+    };
+}
+
+/**
+ * Takeaway or dine in, the table, and a name to call. Kept small: most
+ * sales are a tap on "Bawa pulang" and nothing else.
+ */
+function ServicePicker({
+    service,
+    tables,
+    onChange,
+}: {
+    service: Service;
+    tables: DiningTable[];
+    onChange: (service: Service) => void;
+}) {
+    const pickTable = service.type === 'dine_in' && tables.length > 0;
+
+    return (
+        <div className="grid gap-2 border-t-2 border-foreground px-4 py-3 text-sm">
+            <div
+                role="radiogroup"
+                aria-label="Jenis pesanan"
+                className="grid grid-cols-2 gap-2"
+            >
+                {(
+                    [
+                        ['takeaway', 'Bawa pulang'],
+                        ['dine_in', 'Makan di tempat'],
+                    ] as const
+                ).map(([type, label]) => (
+                    <button
+                        key={type}
+                        type="button"
+                        role="radio"
+                        aria-checked={service.type === type}
+                        onClick={() =>
+                            onChange({
+                                ...service,
+                                type,
+                                tableId:
+                                    type === 'dine_in' ? service.tableId : null,
+                            })
+                        }
+                        className={cn(
+                            'h-9 rounded-md border-2 border-foreground font-semibold',
+                            service.type === type
+                                ? 'bg-foreground text-background'
+                                : 'bg-card hover:bg-muted',
+                        )}
+                    >
+                        {label}
+                    </button>
+                ))}
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+                {pickTable && (
+                    <select
+                        aria-label="Meja"
+                        value={service.tableId ?? ''}
+                        onChange={(event) =>
+                            onChange({
+                                ...service,
+                                tableId: event.target.value || null,
+                            })
+                        }
+                        className="h-9 rounded-md border-2 border-foreground bg-card px-2 text-sm"
+                    >
+                        <option value="">Tanpa meja</option>
+                        {tables.map((table) => (
+                            <option key={table.id} value={table.id}>
+                                {table.area
+                                    ? `${table.name} · ${table.area}`
+                                    : table.name}
+                            </option>
+                        ))}
+                    </select>
+                )}
+                <Input
+                    aria-label="Nama pelanggan"
+                    value={service.customerName}
+                    onChange={(event) =>
+                        onChange({
+                            ...service,
+                            customerName: event.target.value,
+                        })
+                    }
+                    maxLength={60}
+                    placeholder="Nama (opsional)"
+                    className={cn('h-9', !pickTable && 'col-span-2')}
+                />
+            </div>
+        </div>
+    );
+}
+
 function SaleDoneDialog({
     sale,
     onClose,
@@ -501,6 +627,22 @@ function SaleDoneDialog({
                         {sale.replayed && ' · sudah tercatat sebelumnya'}
                     </DialogDescription>
                 </DialogHeader>
+                {sale.queue_number != null && (
+                    <div className="rounded-md border-2 border-foreground bg-lilac px-4 py-2 text-center text-ink">
+                        <p className="text-xs font-semibold tracking-wide uppercase">
+                            Nomor antrian
+                        </p>
+                        <p
+                            data-test="queue-number"
+                            className="num font-display text-4xl font-bold"
+                        >
+                            {sale.queue_number}
+                        </p>
+                        {sale.table_name && (
+                            <p className="text-sm">Meja {sale.table_name}</p>
+                        )}
+                    </div>
+                )}
                 <div className="rounded-md border-2 border-foreground bg-sun px-4 py-3 text-center text-ink">
                     <p className="text-xs font-semibold tracking-wide uppercase">
                         Kembalian
@@ -538,8 +680,10 @@ function Register({
     products,
     held,
     discounts,
+    tables,
 }: {
-    branch: { id: string; name: string; service_charge_bp: number };
+    branch: PosBranch;
+    tables: DiningTable[];
     shift: Shift;
     categories: Props['categories'];
     products: Product[];
@@ -563,6 +707,7 @@ function Register({
     const [noteFor, setNoteFor] = useState<string | null>(null);
     const [holding, setHolding] = useState(false);
     const [showHeld, setShowHeld] = useState(false);
+    const [service, setService] = useState<Service>(NO_SERVICE);
     const searchRef = useRef<HTMLInputElement>(null);
 
     const variants = useMemo(() => {
@@ -759,6 +904,7 @@ function Register({
                 card_reference: tender.card_reference,
                 discount_id: discountId,
                 items,
+                ...servicePayload(service),
             });
         } catch {
             setError(
@@ -782,6 +928,7 @@ function Register({
         });
         setPaying(false);
         setDiscountId(null);
+        setService(NO_SERVICE);
         cart.reset();
     };
 
@@ -805,6 +952,7 @@ function Register({
                 client_uuid: cart.clientUuid,
                 items,
                 discount_id: discountId,
+                ...servicePayload(service),
                 ...tender,
                 expected_total: total,
             },
@@ -824,6 +972,7 @@ function Register({
                 onSuccess: () => {
                     setPaying(false);
                     setDiscountId(null);
+                    setService(NO_SERVICE);
                     cart.reset();
                 },
                 onError: (errors) => setError(firstError(errors)),
@@ -1125,6 +1274,12 @@ function Register({
                         </ul>
                     )}
 
+                    <ServicePicker
+                        service={service}
+                        tables={tables}
+                        onChange={setService}
+                    />
+
                     <div className="grid gap-1.5 border-t-2 border-foreground px-4 py-3 text-sm">
                         <div className="flex justify-between">
                             <span>Subtotal ({itemCount} item)</span>
@@ -1291,6 +1446,7 @@ export default function PosIndex({
     products,
     held,
     discounts,
+    tables,
 }: Props) {
     return (
         <>
@@ -1316,6 +1472,7 @@ export default function PosIndex({
                     products={products}
                     held={held}
                     discounts={discounts}
+                    tables={tables}
                 />
             )}
         </>

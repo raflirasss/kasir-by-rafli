@@ -135,6 +135,19 @@ final class PermissionCatalog
                 ],
             ],
         ],
+        'restaurant' => [
+            'label' => 'Restoran',
+            'permissions' => [
+                'restaurant.manage' => [
+                    'label' => 'Kelola meja & dapur',
+                    'description' => 'Mengatur meja, layar dapur, dan nomor antrian di cabang yang dapat diakses.',
+                ],
+                'kitchen.use' => [
+                    'label' => 'Layar dapur',
+                    'description' => 'Melihat pesanan yang masuk ke dapur dan mengubah statusnya (diproses, siap, selesai).',
+                ],
+            ],
+        ],
         'audit' => [
             'label' => 'Aktivitas',
             'permissions' => [
@@ -173,13 +186,14 @@ final class PermissionCatalog
                 'branch.view', 'member.view', 'member.invite', 'role.view', 'audit.view',
                 'catalog.view', 'catalog.manage', 'pos.use', 'discount.apply', 'order.view', 'order.void', 'order.refund', 'shift.view', 'shift.manage', 'offline.resolve',
                 'inventory.view', 'inventory.manage', 'purchasing.manage',
+                'restaurant.manage', 'kitchen.use',
             ],
         ],
         'cashier' => [
             'name' => 'Kasir',
             'description' => 'Melayani penjualan di kasir dan melihat riwayat transaksi cabangnya.',
             'grants_all' => false,
-            'permissions' => ['pos.use', 'order.view'],
+            'permissions' => ['pos.use', 'order.view', 'kitchen.use'],
         ],
     ];
 

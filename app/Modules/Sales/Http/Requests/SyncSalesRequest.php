@@ -3,6 +3,7 @@
 namespace App\Modules\Sales\Http\Requests;
 
 use App\Modules\Catalog\Support\CatalogRules;
+use App\Modules\Restaurant\Support\ServiceDetails;
 use App\Modules\Sales\Actions\Checkout;
 use App\Modules\Sales\Support\CartItems;
 use App\Modules\Sales\Support\LineTotals;
@@ -44,11 +45,12 @@ class SyncSalesRequest extends FormRequest
             'sales.*.items.*.note' => ['nullable', 'string', 'max:200'],
             'sales.*.items.*.modifier_option_ids' => ['nullable', 'array', 'max:50'],
             'sales.*.items.*.modifier_option_ids.*' => ['uuid'],
+            ...ServiceDetails::rules('sales.*.'),
         ];
     }
 
     /**
-     * @return list<array{client_uuid: string, shift_id: string, sold_at: string, device_id: string|null, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}>
+     * @return list<array{client_uuid: string, shift_id: string, sold_at: string, device_id: string|null, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>, service_type: string|null, table_id: string|null, customer_name: string|null}>
      */
     public function sales(): array
     {
@@ -69,6 +71,9 @@ class SyncSalesRequest extends FormRequest
                 'card_reference' => $reference === '' ? null : $reference,
                 'discount_id' => is_string($sale['discount_id'] ?? null) ? strtolower($sale['discount_id']) : null,
                 'items' => CartItems::from(is_array($sale['items']) ? $sale['items'] : []),
+                'service_type' => is_string($sale['service_type'] ?? null) ? $sale['service_type'] : null,
+                'table_id' => is_string($sale['table_id'] ?? null) ? strtolower($sale['table_id']) : null,
+                'customer_name' => is_string($sale['customer_name'] ?? null) ? $sale['customer_name'] : null,
             ];
         }
 

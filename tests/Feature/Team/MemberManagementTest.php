@@ -87,7 +87,7 @@ test('the owner role cannot be assigned to a member', function () {
 });
 
 test('a member manager cannot promote beyond their own permissions', function () {
-    $supervisors = $this->business->addRole('Supervisor', ['member.view', 'member.manage', 'pos.use', 'order.view']);
+    $supervisors = $this->business->addRole('Supervisor', ['member.view', 'member.manage', 'pos.use', 'order.view', 'kitchen.use']);
     $supervisor = $this->business->addMember('cashier');
     $this->business->membershipOf($supervisor)->syncRoles([$supervisors->id]);
 

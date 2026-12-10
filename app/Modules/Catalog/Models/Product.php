@@ -24,12 +24,13 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property string|null $description
  * @property bool $has_variants
  * @property bool $is_active
+ * @property bool $sends_to_kitchen
  * @property-read Category|null $category
  * @property-read TaxRate|null $taxRate
  * @property-read Collection<int, ProductVariant> $variants
  * @property-read Collection<int, ModifierGroup> $modifierGroups
  */
-#[Fillable(['name', 'description', 'category_id', 'tax_rate_id', 'has_variants', 'is_active'])]
+#[Fillable(['name', 'description', 'category_id', 'tax_rate_id', 'has_variants', 'is_active', 'sends_to_kitchen'])]
 class Product extends Model
 {
     use BelongsToTenant, HasUuids, SoftDeletes;
@@ -37,6 +38,7 @@ class Product extends Model
     protected $attributes = [
         'has_variants' => false,
         'is_active' => true,
+        'sends_to_kitchen' => true,
     ];
 
     /**
@@ -47,6 +49,7 @@ class Product extends Model
         return [
             'has_variants' => 'boolean',
             'is_active' => 'boolean',
+            'sends_to_kitchen' => 'boolean',
         ];
     }
 

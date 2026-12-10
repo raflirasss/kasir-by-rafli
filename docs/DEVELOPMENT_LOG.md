@@ -6,6 +6,58 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Phase 6: Restaurant, part 1 (tables, queue, kitchen display)
+
+### Decisions
+
+1. **Phase 6 in three parts.** Part 1 needs no change to how orders are
+   paid (pay first). QR ordering needs orders that are placed before they
+   are paid, which touches payments and shifts, so it gets its own part.
+   Realtime (Reverb) comes last; until then the kitchen page polls every
+   5 seconds, which is honest about being near-realtime.
+2. **One ticket per order, status per ticket.** Small kitchens work an
+   order at a time; per-item status and stations can come later without
+   changing the ticket.
+3. **Kitchen routing on the product, recorded on the line.** "Send to
+   kitchen" is a product switch; the sold line keeps the decision.
+4. **Queue numbers are opt-in per branch** and restart per day or per
+   shift, from one atomic counter in the sale transaction.
+5. **Offline sales are not refused for a removed table**; they keep "dine
+   in" without the table.
+6. **`kitchen.use` for cashiers by default**, because in small cafés the
+   cashier also hands over the order.
+
+### Problems found
+
+- Adding `kitchen.use` to the cashier template changed four existing
+  permission expectations; updated deliberately (one is a migration test
+  that now notes the later addition).
+- A PHP patch script with `${…}` in double-quoted strings failed halfway;
+  redone with nowdoc strings (the first three files had been patched
+  correctly).
+- The kitchen display's age badge wrapped onto two lines; fixed.
+
+### Verified
+
+- Pest 271 passed (1992 assertions), including `RestaurantTest` (8 tests:
+  table, name and queue number; queue reset per shift; foreign, inactive
+  and unknown tables refused; kitchen lines only and only when enabled;
+  step-by-step ticket with stale taps refused; void cancels an open
+  ticket; branch and tenant scoping; table rules and permissions; offline
+  sale with a removed table).
+- PHPStan 0 errors; TypeScript, lint and build pass.
+- Playwright 7/7.
+- Browser (dev database): kitchen display and queue numbers turned on,
+  table A1 added, dine-in sale got queue number 1 and table A1, ticket on
+  the kitchen display.
+
+### Not verified
+
+- Two kitchen screens tapping at the same moment (the lock and the `from`
+  check cover it; not run in parallel).
+
+---
+
 ## 2026-12-10 — Phase 5: Inventory, part 2 (purchasing and transfers)
 
 ### Decisions

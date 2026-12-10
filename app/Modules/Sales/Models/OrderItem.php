@@ -35,6 +35,7 @@ use LogicException;
  * @property int $position
  * @property int $modifiers_amount Per unit, included in unit_price.
  * @property int $discount_amount Share of the order discount.
+ * @property bool $to_kitchen Shown on the kitchen ticket.
  * @property-read Collection<int, OrderItemModifier> $modifiers
  */
 class OrderItem extends Model
@@ -55,6 +56,7 @@ class OrderItem extends Model
             'quantity' => 'integer',
             'tax_rate_bp' => 'integer',
             'tax_inclusive' => 'boolean',
+            'to_kitchen' => 'boolean',
             'line_subtotal' => 'integer',
             'tax_amount' => 'integer',
             'line_total' => 'integer',

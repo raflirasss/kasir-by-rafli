@@ -13,6 +13,8 @@ import {
     Users,
     Wallet,
     ShoppingBasket,
+    ChefHat,
+    UtensilsCrossed,
 } from 'lucide-react';
 import AppLogo from '@/components/app-logo';
 import { NavMain } from '@/components/nav-main';
@@ -30,6 +32,8 @@ import {
 import { usePermissions } from '@/hooks/use-permissions';
 import { dashboard, pos } from '@/routes';
 import { index as inventory } from '@/routes/inventory';
+import { index as kitchen } from '@/routes/kitchen';
+import { index as restaurant } from '@/routes/restaurant';
 import { index as purchases } from '@/routes/inventory/purchases';
 import { index as offlineConflicts } from '@/routes/offline-conflicts';
 import { index as products } from '@/routes/catalog/products';
@@ -58,6 +62,12 @@ const navItems: NavItem[] = [
         permission: ['pos.use', 'shift.view'],
     },
     {
+        title: 'Dapur',
+        href: kitchen(),
+        icon: ChefHat,
+        permission: 'kitchen.use',
+    },
+    {
         title: 'Stok',
         href: inventory(),
         icon: Boxes,
@@ -74,6 +84,12 @@ const navItems: NavItem[] = [
         href: offlineConflicts(),
         icon: CloudAlert,
         permission: 'offline.resolve',
+    },
+    {
+        title: 'Meja & dapur',
+        href: restaurant(),
+        icon: UtensilsCrossed,
+        permission: 'restaurant.manage',
     },
     {
         title: 'Produk',

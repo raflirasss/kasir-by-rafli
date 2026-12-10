@@ -22,7 +22,7 @@ class SaveProduct
     public function __construct(private readonly AuditLogger $audit) {}
 
     /**
-     * @param  array{name: string, category_id: string|null, tax_rate_id: string|null, description: string|null, is_active: bool, has_variants: bool, modifier_group_ids?: list<string>, variants: list<array{id: string|null, name: string|null, sku: string|null, barcode: string|null, price: int, cost: int|null, branch_prices?: list<array{branch_id: string, price: int}>}>}  $data
+     * @param  array{name: string, category_id: string|null, tax_rate_id: string|null, description: string|null, is_active: bool, sends_to_kitchen?: bool, has_variants: bool, modifier_group_ids?: list<string>, variants: list<array{id: string|null, name: string|null, sku: string|null, barcode: string|null, price: int, cost: int|null, branch_prices?: list<array{branch_id: string, price: int}>}>}  $data
      */
     public function handle(array $data, ?Product $product = null): Product
     {
@@ -40,6 +40,7 @@ class SaveProduct
                     'tax_rate_id' => $data['tax_rate_id'],
                     'has_variants' => $data['has_variants'],
                     'is_active' => $data['is_active'],
+                    'sends_to_kitchen' => $data['sends_to_kitchen'] ?? $product->sends_to_kitchen,
                 ]);
                 $product->save();
 

@@ -414,3 +414,73 @@ test('purchasing and transfers: goods received in part, stock sent to another br
     await expect(page.getByText(/diterima; stok bertambah/)).toBeVisible();
     await expect(status(page)).toHaveText('Diterima');
 });
+
+test('dine in with a table and queue number, followed on the kitchen display', async ({
+    page,
+}) => {
+    await signIn(page, 'demo@kasir.test');
+    await page.goto('/pos');
+
+    // The previous test left the owner working in Dago.
+    const switcher = page.locator('[data-test="branch-switcher"]');
+    if (!((await switcher.textContent()) ?? '').includes('Pusat')) {
+        await switcher.click();
+        await page.getByRole('menuitem', { name: /Pusat/ }).click();
+        await expect(switcher).toContainText('Pusat');
+    }
+
+    const opening = page.getByLabel('Modal awal di laci');
+    if (await opening.isVisible()) {
+        await opening.fill('0');
+        await page.getByRole('button', { name: 'Mulai shift' }).click();
+    }
+    await expect(
+        page.getByRole('heading', { name: 'Kasir · Pusat' }),
+    ).toBeVisible();
+
+    await page.getByRole('radio', { name: 'Makan di tempat' }).click();
+    await page.getByLabel('Meja').selectOption({ label: 'A1 · Dalam' });
+    await page.getByLabel('Nama pelanggan').fill('Rina');
+    await page.getByRole('button', { name: /Teh Tarik/ }).click();
+
+    await page.keyboard.press('F2');
+    await page.getByRole('dialog').getByLabel('Uang diterima').fill('50000');
+    await page
+        .getByRole('dialog')
+        .getByRole('button', { name: 'Terima pembayaran' })
+        .click();
+
+    const done = page.getByRole('dialog');
+    await expect(done.getByText('Nomor antrian')).toBeVisible();
+    await expect(done.getByText('Meja A1')).toBeVisible();
+    const queue = (
+        (await done.locator('[data-test="queue-number"]').textContent()) ?? ''
+    ).trim();
+    await done.getByRole('button', { name: 'Transaksi baru' }).click();
+
+    // The kitchen moves it along: new → preparing → ready → collected.
+    await page.goto('/kitchen');
+    const ticket = page.getByRole('article', { name: `Pesanan ${queue}` });
+    await expect(
+        page
+            .getByRole('region', { name: 'Baru' })
+            .getByRole('article', { name: `Pesanan ${queue}` }),
+    ).toBeVisible();
+    await expect(ticket).toContainText('Meja A1 · Rina');
+    await expect(ticket).toContainText('Teh Tarik');
+
+    await ticket.getByRole('button', { name: 'Mulai buat' }).click();
+    await expect(
+        page
+            .getByRole('region', { name: 'Diproses' })
+            .getByRole('article', { name: `Pesanan ${queue}` }),
+    ).toBeVisible();
+    await ticket.getByRole('button', { name: 'Siap' }).click();
+    await expect(
+        page
+            .getByRole('region', { name: 'Siap diambil' })
+            .getByRole('article', { name: `Pesanan ${queue}` }),
+    ).toBeVisible();
+    await ticket.getByRole('button', { name: 'Sudah diambil' }).click();
+    await expect(ticket).toHaveCount(0);
+});

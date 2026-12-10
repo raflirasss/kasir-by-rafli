@@ -6,6 +6,8 @@ use App\Models\User;
 use App\Modules\Branches\Models\Branch;
 use App\Modules\Catalog\Models\Discount;
 use App\Modules\Inventory\Actions\SaleStock;
+use App\Modules\Restaurant\Support\OrderService;
+use App\Modules\Restaurant\Support\ServiceDetails;
 use App\Modules\Sales\Models\CashMovement;
 use App\Modules\Sales\Models\CashSession;
 use App\Modules\Sales\Models\Order;
@@ -41,15 +43,17 @@ class Checkout
         private readonly TenantContext $context,
         private readonly CartPricer $pricer,
         private readonly SaleStock $stock,
+        private readonly OrderService $service,
     ) {}
 
     /**
      * @param  array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
      * @return array{order: Order, replayed: bool}
      */
-    public function handle(User $cashier, Branch $branch, array $data, ?SaleOrigin $origin = null): array
+    public function handle(User $cashier, Branch $branch, array $data, ?SaleOrigin $origin = null, ?ServiceDetails $service = null): array
     {
         $origin ??= SaleOrigin::live();
+        $service ??= new ServiceDetails;
 
         $existing = $this->existing($cashier, $branch, $data['client_uuid']);
 
@@ -58,7 +62,7 @@ class Checkout
         }
 
         try {
-            return ['order' => DB::transaction(fn (): Order => $this->create($cashier, $branch, $data, $origin)), 'replayed' => false];
+            return ['order' => DB::transaction(fn (): Order => $this->create($cashier, $branch, $data, $origin, $service)), 'replayed' => false];
         } catch (UniqueConstraintViolationException $exception) {
             // Two identical requests raced; the other one won.
             $existing = $this->existing($cashier, $branch, $data['client_uuid']);
@@ -85,7 +89,7 @@ class Checkout
     /**
      * @param  array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
      */
-    private function create(User $cashier, Branch $branch, array $data, SaleOrigin $origin): Order
+    private function create(User $cashier, Branch $branch, array $data, SaleOrigin $origin, ServiceDetails $service): Order
     {
         // Offline sales belong to the shift they were made in, which must
         // still be open; live sales to the cashier's open shift.
@@ -179,11 +183,15 @@ class Checkout
         $order->client_uuid = $data['client_uuid'];
         $order->cashier_user_id = $cashier->id;
         $order->completed_at = $soldAt;
+        $this->service->apply($order, $branch, $session, $service, strict: ! $origin->isOffline());
         $order->save();
 
         // Stock first, so each line is stored with its cost of goods (order
         // items are append-only).
-        $stockPlan = $this->stock->plan(array_values(array_unique(array_column($lines, 'product_variant_id'))));
+        $variantIds = array_values(array_unique(array_column($lines, 'product_variant_id')));
+        $stockPlan = $this->stock->plan($variantIds);
+        $kitchen = $this->service->kitchenVariants($branch, $variantIds);
+        $hasKitchenLines = false;
 
         foreach ($lines as $position => $line) {
             $modifiers = $line['modifiers'];
@@ -192,7 +200,9 @@ class Checkout
             $item = new OrderItem;
             $item->id = $item->newUniqueId();
             $cost = $this->stock->consume($stockPlan, $order, $item->id, $line['product_variant_id'], $line['quantity'], $cashier->id);
-            $item->forceFill([...$line, 'order_id' => $order->id, 'position' => $position, 'created_at' => $now, 'cost_amount' => $cost]);
+            $toKitchen = $kitchen[$line['product_variant_id']] ?? false;
+            $hasKitchenLines = $hasKitchenLines || $toKitchen;
+            $item->forceFill([...$line, 'order_id' => $order->id, 'position' => $position, 'created_at' => $now, 'cost_amount' => $cost, 'to_kitchen' => $toKitchen]);
             $item->save();
 
             foreach ($modifiers as $modifier) {
@@ -201,6 +211,8 @@ class Checkout
                 $snapshot->save();
             }
         }
+
+        $this->service->openTicket($order, $branch, $hasKitchenLines);
 
         if ($card > 0) {
             // Recorded from the EDC slip; the terminal is not connected.

@@ -31,6 +31,11 @@ export type OrderDetail = {
     status: 'completed' | 'voided';
     payment_status: string;
     offline: boolean;
+    service_type: 'takeaway' | 'dine_in';
+    service_label: string;
+    table_name: string | null;
+    queue_number: number | null;
+    customer_name: string | null;
     synced_at: string | null;
     adjustment_total: number;
     subtotal: number;
@@ -269,7 +274,21 @@ export default function OrderShow({ order, can }: Props) {
             <div className="grid max-w-3xl gap-6 p-4 md:p-6">
                 <PageHeader
                     title={order.number}
-                    description={`${order.branch} · ${order.completed_at} · ${order.cashier}`}
+                    description={[
+                        order.branch,
+                        order.completed_at,
+                        order.cashier,
+                        order.service_label +
+                            (order.table_name
+                                ? ` meja ${order.table_name}`
+                                : ''),
+                        order.queue_number !== null
+                            ? `antrian ${order.queue_number}`
+                            : null,
+                        order.customer_name,
+                    ]
+                        .filter(Boolean)
+                        .join(' · ')}
                 >
                     <StatusBadge
                         status={order.status}

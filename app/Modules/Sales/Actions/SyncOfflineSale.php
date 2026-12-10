@@ -5,6 +5,7 @@ namespace App\Modules\Sales\Actions;
 use App\Models\User;
 use App\Modules\Branches\Models\Branch;
 use App\Modules\Catalog\Models\Discount;
+use App\Modules\Restaurant\Support\ServiceDetails;
 use App\Modules\Sales\Models\CashSession;
 use App\Modules\Sales\Models\OfflineSaleConflict;
 use App\Modules\Sales\Models\Order;
@@ -41,7 +42,7 @@ class SyncOfflineSale
     ) {}
 
     /**
-     * @param  array{client_uuid: string, shift_id: string, sold_at: string, device_id: string|null, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $sale
+     * @param  array{client_uuid: string, shift_id: string, sold_at: string, device_id: string|null, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>, service_type: string|null, table_id: string|null, customer_name: string|null}  $sale
      * @return array{client_uuid: string, status: string, order_id?: string, number?: string, conflict_id?: string, reason?: string, message?: string}
      */
     public function handle(User $cashier, array $sale): array
@@ -105,7 +106,7 @@ class SyncOfflineSale
                 session: $session,
                 soldAt: $soldAt,
                 deviceId: $sale['device_id'],
-            ));
+            ), ServiceDetails::fromInput($sale));
         } catch (ValidationException $exception) {
             // Payment fields that do not add up are a client fault, not a
             // business conflict.

@@ -39,5 +39,5 @@ test('dashboard hides figures the member may not see', function () {
             ->where('stats.members', null)
             ->where('stats.roles', null)
             ->where('recentActivity', null)
-            ->where('auth.permissions', ['pos.use', 'order.view']));
+            ->where('auth.permissions', ['pos.use', 'order.view', 'kitchen.use']));
 });

@@ -53,6 +53,7 @@ class SaveProductRequest extends FormRequest
             'tax_rate_id' => ['nullable', 'uuid', CatalogRules::taxRate()],
             'description' => ['nullable', 'string', 'max:1000'],
             'is_active' => ['required', 'boolean'],
+            'sends_to_kitchen' => ['sometimes', 'boolean'],
             'has_variants' => ['required', 'boolean'],
             'variants' => ['required', 'array', 'min:1', 'max:'.self::MAX_VARIANTS],
             'variants.*.id' => ['nullable', 'uuid'],
@@ -115,7 +116,7 @@ class SaveProductRequest extends FormRequest
     }
 
     /**
-     * @return array{name: string, category_id: string|null, tax_rate_id: string|null, description: string|null, is_active: bool, has_variants: bool, modifier_group_ids: list<string>, variants: list<array{id: string|null, name: string|null, sku: string|null, barcode: string|null, price: int, cost: int|null, branch_prices: list<array{branch_id: string, price: int}>}>}
+     * @return array{name: string, category_id: string|null, tax_rate_id: string|null, description: string|null, is_active: bool, sends_to_kitchen: bool, has_variants: bool, modifier_group_ids: list<string>, variants: list<array{id: string|null, name: string|null, sku: string|null, barcode: string|null, price: int, cost: int|null, branch_prices: list<array{branch_id: string, price: int}>}>}
      */
     public function payload(): array
     {
@@ -144,6 +145,7 @@ class SaveProductRequest extends FormRequest
             'tax_rate_id' => $this->nullableString('tax_rate_id'),
             'description' => $this->nullableString('description'),
             'is_active' => $this->boolean('is_active'),
+            'sends_to_kitchen' => $this->has('sends_to_kitchen') ? $this->boolean('sends_to_kitchen') : true,
             'has_variants' => $hasVariants,
             'modifier_group_ids' => $this->stringList('modifier_group_ids'),
             'variants' => $variants,

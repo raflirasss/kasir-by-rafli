@@ -78,8 +78,18 @@ export default function Receipt({ order, business, width, autoprint }: Props) {
                 </header>
 
                 <Divider />
+                {order.queue_number !== null && (
+                    <p className="text-center text-2xl font-bold">
+                        ANTRIAN {order.queue_number}
+                    </p>
+                )}
                 <p>{order.number}</p>
                 <p>{order.completed_at}</p>
+                <p>
+                    {order.service_label}
+                    {order.table_name && ` · Meja ${order.table_name}`}
+                    {order.customer_name && ` · ${order.customer_name}`}
+                </p>
                 <p>Kasir: {order.cashier}</p>
                 {voided && (
                     <p className="mt-1 text-center font-bold">

@@ -3,6 +3,7 @@
 namespace App\Modules\Sales\Http\Requests;
 
 use App\Modules\Catalog\Support\CatalogRules;
+use App\Modules\Restaurant\Support\ServiceDetails;
 use App\Modules\Sales\Actions\Checkout;
 use App\Modules\Sales\Support\CartItems;
 use App\Modules\Sales\Support\LineTotals;
@@ -41,6 +42,7 @@ class CheckoutRequest extends FormRequest
             'card_amount' => ['nullable', 'integer', 'min:0', 'max:'.(CatalogRules::MAX_PRICE * 10)],
             'card_reference' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-]+$/'],
             'expected_total' => ['required', 'integer', 'min:0', 'max:'.(CatalogRules::MAX_PRICE * 10)],
+            ...ServiceDetails::rules(),
         ];
     }
 
@@ -56,7 +58,13 @@ class CheckoutRequest extends FormRequest
             'tendered' => 'uang diterima',
             'card_amount' => 'jumlah kartu',
             'card_reference' => 'kode approval',
+            'customer_name' => 'nama pelanggan',
         ];
+    }
+
+    public function service(): ServiceDetails
+    {
+        return ServiceDetails::fromInput($this->only(['service_type', 'table_id', 'customer_name']));
     }
 
     /**

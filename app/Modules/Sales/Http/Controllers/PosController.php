@@ -12,6 +12,7 @@ use App\Modules\Catalog\Models\ModifierGroup;
 use App\Modules\Catalog\Models\ModifierOption;
 use App\Modules\Catalog\Models\Product;
 use App\Modules\Catalog\Models\ProductVariant;
+use App\Modules\Restaurant\Models\DiningTable;
 use App\Modules\Sales\Actions\Checkout;
 use App\Modules\Sales\Http\Requests\CheckoutRequest;
 use App\Modules\Sales\Models\CashSession;
@@ -46,7 +47,13 @@ class PosController extends Controller
             ->first();
 
         return Inertia::render('pos/index', [
-            'branch' => $branch?->only(['id', 'name', 'service_charge_bp']),
+            'branch' => $branch?->only(['id', 'name', 'service_charge_bp', 'queue_enabled']),
+            'tables' => $session === null ? [] : DiningTable::query()
+                ->where('branch_id', $branch->id)
+                ->where('is_active', true)
+                ->orderBy('sort_order')
+                ->orderBy('name')
+                ->get(['id', 'name', 'area']),
             'shift' => $session === null ? null : [
                 'id' => $session->id,
                 'opened_at' => $time->format($session->opened_at, $branch),
@@ -70,7 +77,7 @@ class PosController extends Controller
             throw ValidationException::withMessages(['cart' => 'Tidak ada cabang aktif untuk transaksi ini.']);
         }
 
-        ['order' => $order, 'replayed' => $replayed] = $checkout->handle($user, $branch, $request->payload());
+        ['order' => $order, 'replayed' => $replayed] = $checkout->handle($user, $branch, $request->payload(), null, $request->service());
 
         $payments = Payment::query()->where('order_id', $order->id)->get();
 
@@ -82,6 +89,8 @@ class PosController extends Controller
             'card' => (int) $payments->where('method', Payment::CARD)->sum('amount'),
             'change' => $order->change_amount,
             'replayed' => $replayed,
+            'queue_number' => $order->queue_number,
+            'table_name' => $order->table_name,
         ]);
 
         return to_route('pos');

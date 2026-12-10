@@ -40,6 +40,7 @@ type Props = {
         category_id: string | null;
         tax_rate_id: string | null;
         is_active: boolean;
+        sends_to_kitchen: boolean;
         has_variants: boolean;
         variants: {
             id: string;
@@ -81,6 +82,7 @@ export default function ProductForm({
         category_id: product?.category_id ?? '',
         tax_rate_id: product?.tax_rate_id ?? '',
         is_active: product?.is_active ?? true,
+        sends_to_kitchen: product?.sends_to_kitchen ?? true,
         has_variants: product?.has_variants ?? false,
         modifier_group_ids: product?.modifier_group_ids ?? [],
         variants: (product?.variants.map((variant) => ({
@@ -256,6 +258,14 @@ export default function ProductForm({
                             }
                             label="Dijual di kasir"
                             description="Matikan untuk menyembunyikan produk sementara tanpa mengarsipkannya."
+                        />
+                        <CheckRow
+                            checked={form.data.sends_to_kitchen}
+                            onChange={(checked) =>
+                                form.setData('sends_to_kitchen', checked)
+                            }
+                            label="Kirim ke dapur"
+                            description="Muncul di layar dapur saat terjual (jika layar dapur cabang aktif). Matikan untuk barang siap jual seperti air mineral."
                         />
                     </CardContent>
                 </Card>

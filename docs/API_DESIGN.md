@@ -257,6 +257,23 @@ branches (current branch from the switcher); anything else is 404.
 | POST   | `/inventory/transfers/{transfer}/receive` | Destination branch only                                                                   | `inventory.manage`  |
 | POST   | `/inventory/transfers/{transfer}/cancel`  | `reason`; sending branch only, while in transit                                           | `inventory.manage`  |
 
+### 4.3c Restaurant — built (Phase 6, part 1)
+
+Current branch from the switcher; another branch's table or ticket is 404.
+
+| Method | Path                                | Purpose                                                 | Permission          |
+| ------ | ----------------------------------- | ------------------------------------------------------- | ------------------- |
+| GET    | `/restaurant`                       | Settings and tables of the branch                       | `restaurant.manage` |
+| PUT    | `/restaurant/settings`              | `kitchen_enabled`, `queue_enabled`, `queue_reset`       | `restaurant.manage` |
+| POST   | `/restaurant/tables`                | `name`, `area`, `seats`, `is_active`                    | `restaurant.manage` |
+| PATCH  | `/restaurant/tables/{table}`        | Same fields                                             | `restaurant.manage` |
+| DELETE | `/restaurant/tables/{table}`        | Archive                                                 | `restaurant.manage` |
+| GET    | `/kitchen`                          | Open tickets and those collected in the last 30 minutes | `kitchen.use`       |
+| POST   | `/kitchen/tickets/{ticket}/advance` | `from` (the status shown); moves one step               | `kitchen.use`       |
+
+`POST /pos/checkout` and each sale in `POST /pos/sync` accept
+`service_type` (`takeaway`/`dine_in`), `table_id` and `customer_name`.
+
 ### 4.4 Public QR ordering — PLANNED (Phase 6)
 
 - `GET /q/{token}` — menu for the table identified by an opaque token. The URL

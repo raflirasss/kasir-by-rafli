@@ -103,6 +103,7 @@ class ProductController extends Controller
                 'category_id' => $product->category_id,
                 'tax_rate_id' => $product->tax_rate_id,
                 'is_active' => $product->is_active,
+                'sends_to_kitchen' => $product->sends_to_kitchen,
                 'has_variants' => $product->has_variants,
                 'modifier_group_ids' => $product->modifierGroups->pluck('id')->values()->all(),
                 'variants' => $product->variants->map(fn (ProductVariant $variant): array => [

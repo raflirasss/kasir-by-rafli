@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Audit\Support\AuditLogger;
 use App\Modules\Branches\Models\Branch;
 use App\Modules\Catalog\Models\Discount;
+use App\Modules\Restaurant\Support\ServiceDetails;
 use App\Modules\Sales\Models\CashSession;
 use App\Modules\Sales\Models\OfflineSaleConflict;
 use App\Modules\Sales\Support\SaleOrigin;
@@ -64,7 +65,7 @@ class ResolveOfflineConflict
                 soldAt: $locked->sold_at,
                 deviceId: $locked->device_id,
                 acceptedTotal: $locked->device_total,
-            ));
+            ), ServiceDetails::fromInput($locked->payload));
 
             $locked->status = OfflineSaleConflict::ACCEPTED;
             $locked->order_id = $order->id;

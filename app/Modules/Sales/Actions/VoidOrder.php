@@ -5,6 +5,7 @@ namespace App\Modules\Sales\Actions;
 use App\Models\User;
 use App\Modules\Audit\Support\AuditLogger;
 use App\Modules\Inventory\Actions\SaleStock;
+use App\Modules\Restaurant\Support\OrderService;
 use App\Modules\Sales\Models\CashMovement;
 use App\Modules\Sales\Models\CashSession;
 use App\Modules\Sales\Models\Order;
@@ -26,6 +27,7 @@ class VoidOrder
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly SaleStock $stock,
+        private readonly OrderService $service,
     ) {}
 
     public function handle(Order $order, User $user, string $reason): Order
@@ -73,6 +75,7 @@ class VoidOrder
 
             // The sale did not happen: its stock comes back.
             $this->stock->giveBack($locked, 'void', $user->id, $reason);
+            $this->service->cancelTicket($locked);
 
             $this->audit->record('order.voided', $locked, [
                 'name' => $locked->number,

@@ -26,7 +26,7 @@ test('permissions are the union of a member\'s roles', function () {
 
     tenancy()->set($business->tenant, $membership);
 
-    expect(app(Authorizer::class)->permissions())->toBe(['branch.view', 'pos.use', 'order.view', 'audit.view']);
+    expect(app(Authorizer::class)->permissions())->toBe(['branch.view', 'pos.use', 'order.view', 'kitchen.use', 'audit.view']);
 
     tenancy()->clear();
 });

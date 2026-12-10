@@ -4,6 +4,7 @@ namespace App\Modules\Sales\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Branches\Support\BranchAccess;
+use App\Modules\Restaurant\Support\ServiceDetails;
 use App\Modules\Sales\Actions\RefundOrder;
 use App\Modules\Sales\Actions\VoidOrder;
 use App\Modules\Sales\Models\Order;
@@ -180,6 +181,11 @@ class OrderController extends Controller
             'status' => $order->status,
             'payment_status' => $order->payment_status,
             'offline' => $order->channel === 'pos_offline',
+            'service_type' => $order->service_type,
+            'service_label' => ServiceDetails::TYPES[$order->service_type] ?? $order->service_type,
+            'table_name' => $order->table_name,
+            'queue_number' => $order->queue_number,
+            'customer_name' => $order->customer_name,
             'synced_at' => $time->format($order->synced_at, $order->branch),
             'adjustment_total' => $order->adjustment_total,
             'subtotal' => $order->subtotal,

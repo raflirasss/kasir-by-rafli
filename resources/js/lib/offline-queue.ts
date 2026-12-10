@@ -27,6 +27,9 @@ export type QueuedSale = {
     card_reference: string | null;
     discount_id: string | null;
     items: QueuedItem[];
+    service_type?: 'takeaway' | 'dine_in';
+    table_id?: string | null;
+    customer_name?: string | null;
     /** Set when the server refused the sale outright. */
     rejected?: string;
 };
