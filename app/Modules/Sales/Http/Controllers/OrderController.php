@@ -67,6 +67,7 @@ class OrderController extends Controller
                 'completed_at' => $time->format($order->completed_at, $order->branch),
                 'status' => $order->status,
                 'payment_status' => $order->payment_status,
+                'offline' => $order->channel === 'pos_offline',
                 'items_count' => $order->items_count,
                 'grand_total' => $order->grand_total,
             ]);
@@ -176,6 +177,9 @@ class OrderController extends Controller
             'completed_at' => $time->format($order->completed_at, $order->branch),
             'status' => $order->status,
             'payment_status' => $order->payment_status,
+            'offline' => $order->channel === 'pos_offline',
+            'synced_at' => $time->format($order->synced_at, $order->branch),
+            'adjustment_total' => $order->adjustment_total,
             'subtotal' => $order->subtotal,
             'tax_total' => $order->tax_total,
             'discount_total' => $order->discount_total,

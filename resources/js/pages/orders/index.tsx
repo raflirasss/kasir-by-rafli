@@ -22,6 +22,7 @@ type Order = {
     completed_at: string;
     status: 'completed' | 'voided';
     payment_status: string;
+    offline: boolean;
     items_count: number;
     grand_total: number;
 };
@@ -235,6 +236,14 @@ export default function OrdersIndex({
                                                     order.payment_status
                                                 }
                                             />
+                                            {order.offline && (
+                                                <Badge
+                                                    variant="outline"
+                                                    className="ml-1"
+                                                >
+                                                    Offline
+                                                </Badge>
+                                            )}
                                         </td>
                                         <td
                                             className={`num px-4 py-2.5 text-right font-semibold whitespace-nowrap ${

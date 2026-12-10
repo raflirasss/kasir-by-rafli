@@ -108,6 +108,10 @@ final class PermissionCatalog
                     'label' => 'Lihat semua shift',
                     'description' => 'Melihat shift semua kasir, termasuk selisih kas saat tutup.',
                 ],
+                'offline.resolve' => [
+                    'label' => 'Putuskan transaksi offline',
+                    'description' => 'Menerima atau menolak transaksi offline yang tidak bisa diterapkan otomatis saat sinkron.',
+                ],
                 'shift.manage' => [
                     'label' => 'Tutup shift kasir lain',
                     'description' => 'Menutup shift yang ditinggal kasir lain dengan menghitung laci.',
@@ -150,7 +154,7 @@ final class PermissionCatalog
             'grants_all' => false,
             'permissions' => [
                 'branch.view', 'member.view', 'member.invite', 'role.view', 'audit.view',
-                'catalog.view', 'catalog.manage', 'pos.use', 'discount.apply', 'order.view', 'order.void', 'order.refund', 'shift.view', 'shift.manage',
+                'catalog.view', 'catalog.manage', 'pos.use', 'discount.apply', 'order.view', 'order.void', 'order.refund', 'shift.view', 'shift.manage', 'offline.resolve',
             ],
         ],
         'cashier' => [

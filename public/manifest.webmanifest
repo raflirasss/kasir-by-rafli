@@ -1,0 +1,19 @@
+{
+    "name": "Kasir by Rafli",
+    "short_name": "Kasir",
+    "description": "Aplikasi kasir untuk usaha di Indonesia.",
+    "lang": "id",
+    "start_url": "/pos",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#F5F3EB",
+    "theme_color": "#FFE14A",
+    "icons": [
+        { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml" },
+        {
+            "src": "/apple-touch-icon.png",
+            "sizes": "180x180",
+            "type": "image/png"
+        }
+    ]
+}

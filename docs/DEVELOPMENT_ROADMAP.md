@@ -4,7 +4,7 @@ The platform is built in eight phases. A phase is finished only when its exit
 criteria are met and its tests are green; the next major phase does not start
 while critical tests of the current one fail.
 
-**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) is next.**
+**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) is next.**
 
 ## Phase summary
 
@@ -245,6 +245,51 @@ Exit criteria: idempotent sync (replaying an operation creates nothing new);
 server re-validates tenant, branch, product and price; conflicts produce
 explicit records; QRIS is blocked offline; sync status is visible in the UI;
 E2E test with the network disabled.
+
+### Built (2026-12-10) — complete
+
+- [x] Offline sales at the till: when the device has no connection (or the
+      payment request fails for lack of network), the sale is kept in
+      IndexedDB on the device, per user, with the same `client_uuid`
+- [x] Sync engine: `POST /pos/sync`, batches of up to 50; every sale is
+      checked again on the server (shift is the cashier's own, tenant scope,
+      products, modifiers, discount, prices); idempotent on `client_uuid`
+      (replay → `duplicate`); automatic on reconnect and every 30 s while
+      sales are waiting
+- [x] Conflicts as records (`offline_sale_conflicts`): price changed,
+      product archived, discount no longer valid, shift already closed.
+      Manager decision with `offline.resolve`: accept (order in the original
+      shift, lines at server prices, total as paid, difference in
+      `adjustment_total`) or reject with a note. Never deleted.
+- [x] Device clock not trusted: sale time is kept inside the shift
+- [x] Sync status on the cashier screen (Online/Offline, waiting, rejected);
+      warning on the close-shift dialog when this device still holds sales
+      of that shift
+- [x] PWA: web manifest and service worker; the cashier page and built
+      assets are cached so a reload without network still opens the till.
+      The cached page is removed on logout.
+- [x] Offline orders marked "Offline" in history, detail and receipt (with
+      the adjustment line)
+- [x] QRIS blocked offline: there is no QRIS method at all yet; offline
+      accepts cash and EDC-slip card payments only (the EDC terminal works
+      on its own connection and the slip is the confirmation)
+
+Checks: Pest 245 passed (1685 assertions), PHPStan 0, TypeScript/lint/build
+pass, Playwright 4/4 — the new test sells with the network disabled, reloads
+offline, comes back online and finds the order once. Browser: stale-price
+conflict accepted from the review page; order shows the adjustment.
+
+### Known limits
+
+- The offline catalog is the last cashier page loaded on that device; there
+  is no separate catalog download.
+- No offline shift opening, voids, refunds or held carts.
+- No device registration: sync runs in the user's session (`device_id` is
+  for tracing only). An expired session means signing in again before the
+  queue can be sent; the queue stays on the device for that user.
+- Offline reload needs the cashier page to have been opened online once on
+  that device, over https or localhost.
+- Stock is not involved yet; stock conflicts arrive with Phase 5.
 
 ## Phase 5 — Inventory
 

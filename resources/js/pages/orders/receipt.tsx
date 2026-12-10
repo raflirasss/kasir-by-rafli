@@ -124,6 +124,12 @@ export default function Receipt({ order, business, width, autoprint }: Props) {
                 {order.tax_total > 0 && (
                     <Line left="Pajak" right={formatNumber(order.tax_total)} />
                 )}
+                {order.adjustment_total !== 0 && (
+                    <Line
+                        left="Penyesuaian"
+                        right={formatNumber(order.adjustment_total)}
+                    />
+                )}
                 <Line
                     left="TOTAL"
                     right={formatNumber(order.grand_total)}

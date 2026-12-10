@@ -49,6 +49,8 @@ final class AuditLogger
         'shift.closed' => 'Shift ditutup',
         'order.voided' => 'Transaksi dibatalkan',
         'order.refunded' => 'Transaksi di-refund',
+        'offline.accepted' => 'Transaksi offline diterima',
+        'offline.rejected' => 'Transaksi offline ditolak',
         'cart.discarded' => 'Keranjang ditahan dihapus',
         'modifier_group.created' => 'Grup pilihan ditambahkan',
         'modifier_group.updated' => 'Grup pilihan diperbarui',

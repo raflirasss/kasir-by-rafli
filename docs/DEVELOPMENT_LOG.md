@@ -6,6 +6,50 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Phase 4: Offline (Phase 4 closed)
+
+### Decisions
+
+1. **The device keeps sales, not decisions.** An offline sale is stored as
+   what the cashier picked and what the customer paid. The server prices it
+   again when it arrives. If the result differs, a conflict record is made;
+   nothing is guessed and nothing is silently re-priced.
+2. **Accepting a conflict keeps the money truthful.** The customer paid the
+   device total and that cash is in the drawer, so the order's total is the
+   device total; lines are at server prices and the difference is stored in
+   its own column, shown on the order and the receipt.
+3. **Closed shift → reject only.** The drawer was already counted; the cash
+   shows up as a difference there. The manager writes how it was handled.
+4. **Same `client_uuid` as the failed live attempt.** If the payment did reach
+   the server before the connection dropped, the sync reports `duplicate`.
+5. **Card payments allowed offline.** The EDC terminal has its own line and
+   its slip is the confirmation; nothing about it depends on our server.
+   QRIS (not built) must not be allowed offline.
+6. **Session-based sync, no device tokens yet.** Simpler and uses the existing
+   CSRF and permission checks; device registration can come with Phase 7.
+7. **Service worker scope kept small:** the cashier page and hashed assets
+   only, forgotten on logout.
+
+### Problems found
+
+- The "synced" toast appeared twice in the E2E run: the browser's `online`
+  event and the test's own event both started a sync; the second caller got
+  the shared result and reported it again. Fixed: a caller that joins a
+  running sync gets an empty outcome.
+- PHPStan rejected a closure building result arrays (array shape lost);
+  replaced with a typed method.
+
+### Verification
+
+Pest 245 passed (new `OfflineSyncTest`, 9 tests: idempotency, clock
+clamping, price/archived/shift-closed conflicts, foreign shifts and other
+tenants, inconsistent payments, permission, accept and reject, no delete).
+PHPStan 0, TS/lint/build pass. Playwright 4/4, including a sale with the
+network disabled, an offline reload, and the sync. Browser: conflict accepted
+from the review page, order and receipt show the adjustment.
+
+---
+
 ## 2026-12-10 — Phase 3 without QRIS
 
 The owner decided QRIS will be added once they have registered with a QRIS

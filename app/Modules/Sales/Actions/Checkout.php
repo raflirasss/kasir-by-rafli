@@ -13,6 +13,7 @@ use App\Modules\Sales\Models\OrderItemModifier;
 use App\Modules\Sales\Models\Payment;
 use App\Modules\Sales\Support\CartPricer;
 use App\Modules\Sales\Support\OrderNumbers;
+use App\Modules\Sales\Support\SaleOrigin;
 use App\Modules\Tenancy\Support\TenantContext;
 use Carbon\CarbonImmutable;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -44,8 +45,10 @@ class Checkout
      * @param  array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
      * @return array{order: Order, replayed: bool}
      */
-    public function handle(User $cashier, Branch $branch, array $data): array
+    public function handle(User $cashier, Branch $branch, array $data, ?SaleOrigin $origin = null): array
     {
+        $origin ??= SaleOrigin::live();
+
         $existing = $this->existing($cashier, $branch, $data['client_uuid']);
 
         if ($existing !== null) {
@@ -53,7 +56,7 @@ class Checkout
         }
 
         try {
-            return ['order' => DB::transaction(fn (): Order => $this->create($cashier, $branch, $data)), 'replayed' => false];
+            return ['order' => DB::transaction(fn (): Order => $this->create($cashier, $branch, $data, $origin)), 'replayed' => false];
         } catch (UniqueConstraintViolationException $exception) {
             // Two identical requests raced; the other one won.
             $existing = $this->existing($cashier, $branch, $data['client_uuid']);
@@ -80,12 +83,15 @@ class Checkout
     /**
      * @param  array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
      */
-    private function create(User $cashier, Branch $branch, array $data): Order
+    private function create(User $cashier, Branch $branch, array $data, SaleOrigin $origin): Order
     {
+        // Offline sales belong to the shift they were made in, which must
+        // still be open; live sales to the cashier's open shift.
         $session = CashSession::query()
             ->where('branch_id', $branch->id)
             ->where('opened_by_user_id', $cashier->id)
             ->whereNull('closed_at')
+            ->when($origin->session !== null, fn ($query) => $query->whereKey($origin->session?->id))
             ->lockForUpdate()
             ->first();
 
@@ -96,7 +102,10 @@ class Checkout
         $discount = $this->discount($cashier, $data['discount_id']);
         $quote = $this->pricer->quote($data['items'], $branch, $discount);
         $lines = $quote['lines'];
-        $grandTotal = $quote['grand_total'];
+        // An accepted offline conflict keeps what the customer paid; the
+        // difference with today's prices is recorded, not hidden.
+        $grandTotal = $origin->acceptedTotal ?? $quote['grand_total'];
+        $adjustment = $grandTotal - $quote['grand_total'];
 
         if ($discount !== null && $quote['discount_total'] === 0) {
             throw ValidationException::withMessages([
@@ -108,7 +117,7 @@ class Checkout
             throw ValidationException::withMessages(['cart' => 'Total transaksi harus lebih dari nol.']);
         }
 
-        if ($grandTotal !== $data['expected_total']) {
+        if ($origin->acceptedTotal === null && $grandTotal !== $data['expected_total']) {
             throw ValidationException::withMessages([
                 'cart' => sprintf('Harga berubah: total sekarang Rp %s. Periksa keranjang lalu bayar lagi.', number_format($grandTotal, 0, ',', '.')),
             ]);
@@ -137,14 +146,19 @@ class Checkout
 
         $change = $data['tendered'] - $cashDue;
         $now = CarbonImmutable::now();
-        $businessDate = OrderNumbers::businessDate($branch, $this->context->requireTenant(), $now);
+        $soldAt = $origin->soldAt ?? $now;
+        $businessDate = OrderNumbers::businessDate($branch, $this->context->requireTenant(), $soldAt);
 
         $order = new Order;
         $order->branch_id = $branch->id;
         $order->cash_session_id = $session->id;
         $order->number = OrderNumbers::next($branch, $businessDate);
         $order->business_date = $businessDate;
-        $order->channel = 'pos';
+        $order->channel = $origin->isOffline() ? 'pos_offline' : 'pos';
+        $order->device_id = $origin->deviceId;
+        $order->offline_sold_at = $origin->isOffline() ? $soldAt : null;
+        $order->synced_at = $origin->isOffline() ? $now : null;
+        $order->adjustment_total = $adjustment;
         $order->status = Order::STATUS_COMPLETED;
         $order->payment_status = Order::PAYMENT_PAID;
         $order->subtotal = $quote['subtotal'];
@@ -162,7 +176,7 @@ class Checkout
         $order->items_count = array_sum(array_column($lines, 'quantity'));
         $order->client_uuid = $data['client_uuid'];
         $order->cashier_user_id = $cashier->id;
-        $order->completed_at = $now;
+        $order->completed_at = $soldAt;
         $order->save();
 
         foreach ($lines as $position => $line) {

@@ -48,6 +48,10 @@ use LogicException;
  * @property CarbonImmutable|null $voided_at
  * @property string|null $void_reason
  * @property CarbonImmutable $created_at
+ * @property string|null $device_id
+ * @property CarbonImmutable|null $offline_sold_at
+ * @property CarbonImmutable|null $synced_at
+ * @property int $adjustment_total
  * @property-read Refund|null $refund
  * @property-read Branch $branch
  * @property-read User $cashier
@@ -77,6 +81,9 @@ class Order extends Model
             'business_date' => 'immutable_date',
             'completed_at' => 'immutable_datetime',
             'voided_at' => 'immutable_datetime',
+            'offline_sold_at' => 'immutable_datetime',
+            'synced_at' => 'immutable_datetime',
+            'adjustment_total' => 'integer',
             'created_at' => 'immutable_datetime',
             'subtotal' => 'integer',
             'tax_total' => 'integer',

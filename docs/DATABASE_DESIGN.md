@@ -253,6 +253,19 @@ Migrations `2026_12_12_000001` and `…000002`.
 | `cash_movements.type`                  | adds `refund` (negative)                                                                                                          |
 | `cash_sessions.card_settlement_amount` | card total read from the EDC settlement at closing                                                                                |
 
+## Part A4 — Phase 4 schema (offline)
+
+Migrations `2026_12_13_000001` and `…000002`.
+
+| Table / column            | Notes                                                                                                                                                      |
+| ------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `orders.channel`          | check `pos` or `pos_offline`                                                                                                                               |
+| `orders.device_id`        | device that made an offline sale (informational)                                                                                                           |
+| `orders.offline_sold_at`  | device time, clamped to the shift                                                                                                                          |
+| `orders.synced_at`        | when the server received it                                                                                                                                |
+| `orders.adjustment_total` | device total − server total for accepted conflicts; check: only on `pos_offline`                                                                           |
+| `offline_sale_conflicts`  | branch, shift, cashier, device, `client_uuid` (unique per tenant), raw payload (jsonb), reason, totals, status pending/accepted/rejected with consistency check, resolver, note, order; RLS no-delete |
+
 ## Part B — Later phases (conceptual, reviewed, not yet migrated)
 
 All tables below carry `id`, `tenant_id`, timestamps, and RLS unless noted.

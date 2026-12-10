@@ -204,3 +204,65 @@ test('split payment: part on the EDC card, the rest in cash', async ({
         'Rp 20.000',
     );
 });
+
+test('offline sale: kept on the device, survives a reload, synced when back online', async ({
+    page,
+    context,
+}) => {
+    // The owner's shift at Pusat is still open from the previous tests.
+    await signIn(page, 'demo@kasir.test');
+    await page.goto('/pos');
+    const status = page.locator('[data-test="offline-status"]');
+    await expect(status.getByText('Online')).toBeVisible();
+
+    // Wait until the service worker holds the cashier page for offline reloads.
+    await expect
+        .poll(() =>
+            page.evaluate(async () =>
+                Boolean(
+                    await (await caches.open('kasir-pages-v1')).match('/pos'),
+                ),
+            ),
+        )
+        .toBe(true);
+
+    await context.setOffline(true);
+    await expect(status.getByText(/Offline/)).toBeVisible();
+
+    // Croissant Butter 21.000 + PB1 2.100 = 23.100, paid with 25.000.
+    await page.getByLabel('Cari produk').fill('KS-08');
+    await page.getByLabel('Cari produk').press('Enter');
+    await page.keyboard.press('F2');
+    const pay = page.getByRole('dialog');
+    await pay.getByLabel('Uang diterima').fill('25000');
+    await pay.getByRole('button', { name: 'Terima pembayaran' }).click();
+
+    const done = page.getByRole('dialog');
+    await expect(done.getByText('Tersimpan offline')).toBeVisible();
+    await expect(done.getByText('Rp 1.900')).toBeVisible();
+    await expect(done.getByRole('button', { name: 'Cetak struk' })).toHaveCount(
+        0,
+    );
+    await done.getByRole('button', { name: 'Transaksi baru' }).click();
+    await expect(status.getByText('1 menunggu sinkron')).toBeVisible();
+
+    // A reload without network still opens the cashier screen and the queue.
+    await page.reload();
+    await expect(
+        page.getByRole('heading', { name: 'Kasir · Pusat' }),
+    ).toBeVisible();
+    await expect(status.getByText('1 menunggu sinkron')).toBeVisible();
+
+    // Back online: the sale is sent and recorded once.
+    await context.setOffline(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(
+        page.getByText('1 transaksi offline tersinkron.'),
+    ).toBeVisible();
+    await expect(status.getByText(/menunggu sinkron/)).toHaveCount(0);
+
+    await page.goto('/orders');
+    const row = page.getByRole('row').filter({ hasText: 'Offline' });
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText('Rp 23.100');
+});

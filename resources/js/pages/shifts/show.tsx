@@ -1,11 +1,11 @@
-import { Head, Link, useForm } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import {
     ArrowDownToLine,
     ArrowUpFromLine,
     Lock,
     ShoppingCart,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { Field } from '@/components/form-field';
 import { MoneyInput } from '@/components/money-input';
@@ -25,6 +25,7 @@ import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { Textarea } from '@/components/ui/textarea';
 import { formatRupiah, formatSignedRupiah } from '@/lib/money';
+import { list as queuedSales } from '@/lib/offline-queue';
 import { pos } from '@/routes';
 import { show as showOrder } from '@/routes/orders';
 import { close, index } from '@/routes/shifts';
@@ -179,6 +180,24 @@ function CloseDialog({
         form.post(close.url(session.id), { onSuccess: onClose });
     };
 
+    // Offline sales of this shift still on this device would arrive after
+    // closing and become conflicts; warn before the drawer is counted.
+    const userId = String(usePage().props.auth.user.id);
+    const [unsynced, setUnsynced] = useState(0);
+
+    useEffect(() => {
+        queuedSales(userId)
+            .then((sales) =>
+                setUnsynced(
+                    sales.filter(
+                        (sale) =>
+                            sale.shift_id === session.id && !sale.rejected,
+                    ).length,
+                ),
+            )
+            .catch(() => undefined);
+    }, [userId, session.id]);
+
     return (
         <Dialog open onOpenChange={(open) => !open && onClose()}>
             <DialogContent className="sm:max-w-md">
@@ -198,6 +217,17 @@ function CloseDialog({
                             tidak bisa dibatalkan lagi.
                         </DialogDescription>
                     </DialogHeader>
+                    {unsynced > 0 && (
+                        <p
+                            role="alert"
+                            className="rounded-md border-2 border-foreground bg-coral px-3 py-2 text-sm font-medium text-ink"
+                        >
+                            {unsynced} transaksi offline di perangkat ini belum
+                            tersinkron. Buka halaman kasir saat online agar
+                            terkirim dulu; jika shift ditutup sekarang,
+                            transaksi itu harus diputuskan manajer.
+                        </p>
+                    )}
                     <Field
                         label="Uang di laci"
                         htmlFor="counted-amount"

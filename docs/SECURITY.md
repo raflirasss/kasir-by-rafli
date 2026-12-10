@@ -209,9 +209,22 @@ provider first. Until then the database accepts only `cash`/`cashier` and
    integration.
 10. Refunds and voids require permission and a reason, and are new records.
 
-## 8. Offline security — planned (Phase 4)
+## 8. Offline security — built (Phase 4)
 
-- Offline devices may record **cash** sales only; QRIS is disabled offline.
+How it is built: sales are queued in IndexedDB per user and replayed through
+`POST /pos/sync` (session-authenticated, CSRF-protected, `pos.use`,
+throttled). The shift must be the caller's own; the tenant comes from the
+session as everywhere else. Prices are recomputed; a difference is a
+conflict, never applied silently. Conflicts are append-only except for the
+one-time decision (RLS no-delete), which needs `offline.resolve` and branch
+access and is audited. Device time is clamped to the shift. The service
+worker caches only the cashier page and built assets and forgets the page on
+logout. Device registration with its own token is not built: the device id
+is informational.
+
+- Offline devices may record **cash** sales (and card sales confirmed by an
+  EDC slip, which does not depend on our connection); QRIS will be disabled
+  offline when it exists.
 - Every synced operation is re-validated on the server: device token, tenant,
   branch, products and prices.
 - Sync is idempotent on `(device_id, client_uuid)`.
@@ -277,7 +290,7 @@ professional must review the product before launch.
 | EDC recorded from slip, split payments, refunds with permission       | built (Phase 3)     |
 | Payment gateway security (webhooks, idempotency, validation)          | planned (QRIS)      |
 | Encrypted provider credentials                                        | planned (QRIS)      |
-| Offline sync validation and idempotency                               | planned (Phase 4)   |
+| Offline sync validation and idempotency                               | built (Phase 4)     |
 | Opaque QR tokens, public endpoint rate limits                         | planned (Phase 6)   |
 | Data export/deletion (UU PDP)                                         | planned (Phase 7–8) |
 | Backups, monitoring, incident runbook                                 | planned (Phase 8)   |

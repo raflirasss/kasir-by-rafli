@@ -16,9 +16,10 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import { formatRate, formatRupiah } from '@/lib/money';
+import { formatRate, formatRupiah, formatSignedRupiah } from '@/lib/money';
 import { index, receipt, refund, voidMethod } from '@/routes/orders';
 import { StatusBadge } from './index';
+import { Badge } from '@/components/ui/badge';
 
 export type OrderDetail = {
     id: string;
@@ -28,6 +29,9 @@ export type OrderDetail = {
     completed_at: string;
     status: 'completed' | 'voided';
     payment_status: string;
+    offline: boolean;
+    synced_at: string | null;
+    adjustment_total: number;
     subtotal: number;
     tax_total: number;
     discount_total: number;
@@ -263,7 +267,16 @@ export default function OrderShow({ order, can }: Props) {
                         status={order.status}
                         paymentStatus={order.payment_status}
                     />
+                    {order.offline && <Badge variant="outline">Offline</Badge>}
                 </PageHeader>
+
+                {order.offline && (
+                    <p className="num rounded-md border-2 border-foreground bg-card px-4 py-3 text-sm">
+                        Dibuat saat kasir offline, tersinkron {order.synced_at}.
+                        {order.adjustment_total !== 0 &&
+                            ` Diterima manajer dengan total yang dibayar pelanggan; selisih dengan harga saat sinkron ${formatSignedRupiah(order.adjustment_total)}.`}
+                    </p>
+                )}
 
                 <div className="flex flex-wrap gap-2">
                     <Button
@@ -408,6 +421,14 @@ export default function OrderShow({ order, can }: Props) {
                             label="Pajak"
                             value={formatRupiah(order.tax_total)}
                         />
+                        {order.adjustment_total !== 0 && (
+                            <Row
+                                label="Penyesuaian offline"
+                                value={formatSignedRupiah(
+                                    order.adjustment_total,
+                                )}
+                            />
+                        )}
                         <Row
                             label="Total"
                             value={formatRupiah(order.grand_total)}

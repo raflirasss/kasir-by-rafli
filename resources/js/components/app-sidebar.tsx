@@ -1,6 +1,7 @@
 import { Link } from '@inertiajs/react';
 import {
     Building2,
+    CloudAlert,
     History,
     LayoutGrid,
     MapPin,
@@ -26,6 +27,7 @@ import {
 } from '@/components/ui/sidebar';
 import { usePermissions } from '@/hooks/use-permissions';
 import { dashboard, pos } from '@/routes';
+import { index as offlineConflicts } from '@/routes/offline-conflicts';
 import { index as products } from '@/routes/catalog/products';
 import { index as orders } from '@/routes/orders';
 import { index as shifts } from '@/routes/shifts';
@@ -50,6 +52,12 @@ const navItems: NavItem[] = [
         href: shifts(),
         icon: Wallet,
         permission: ['pos.use', 'shift.view'],
+    },
+    {
+        title: 'Transaksi offline',
+        href: offlineConflicts(),
+        icon: CloudAlert,
+        permission: 'offline.resolve',
     },
     {
         title: 'Produk',

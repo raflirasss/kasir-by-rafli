@@ -188,7 +188,22 @@ Planned for QRIS (not built):
 - Externally confirmed EDC payments record the confirming employee and the
   terminal reference, and are labelled `external_edc`.
 
-### 4.3 Offline sync — PLANNED (Phase 4)
+### 4.3 Offline sync — built (Phase 4)
+
+Built as session routes (same auth and CSRF as the rest of the app):
+
+- `POST /pos/sync` (`pos.sync`, `pos.use`, 30/min) — body
+  `{ sales: [...] }`, at most 50. Each sale: `client_uuid`, `shift_id`,
+  `sold_at` (device clock), `device_id`, `expected_total`, `tendered`,
+  `card_amount`, `card_reference`, `discount_id`, `items[]` (as checkout).
+  Response `{ results: [{ client_uuid, status, order_id?, number?,
+  conflict_id?, reason?, message? }] }` with status `synced`, `duplicate`,
+  `conflict` or `rejected`.
+- `GET /pos/offline-conflicts` (`offline.resolve`) — review page.
+- `POST /pos/offline-conflicts/{conflict}/accept` (`note` optional) and
+  `/reject` (`note` required).
+
+Original plan (a device API with bootstrap) kept for reference:
 
 - `GET /api/v1/sync/bootstrap` — catalog and settings snapshot for the device.
 - `POST /api/v1/sync/operations` — batch of offline operations, each with

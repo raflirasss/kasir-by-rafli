@@ -1,7 +1,8 @@
-import { Head, Link, router, useForm } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import {
     Banknote,
     CircleCheck,
+    CloudOff,
     ListRestart,
     Minus,
     PackageSearch,
@@ -20,6 +21,10 @@ import { EmptyState } from '@/components/empty-state';
 import { Field } from '@/components/form-field';
 import { MoneyInput } from '@/components/money-input';
 import { HeldCartsDialog, HoldDialog } from '@/components/pos/held-carts';
+import {
+    OfflineStatus,
+    useOfflineSales,
+} from '@/components/pos/offline-status';
 import type { HeldCart, HeldItem } from '@/components/pos/held-carts';
 import { PayDialog } from '@/components/pos/pay-dialog';
 import type { Tender } from '@/components/pos/pay-dialog';
@@ -45,6 +50,8 @@ import { Spinner } from '@/components/ui/spinner';
 import { firstError } from '@/lib/errors';
 import { formatNumber, formatRupiah, quote, uuid } from '@/lib/money';
 import type { DiscountRule } from '@/lib/money';
+import { deviceId, enqueue } from '@/lib/offline-queue';
+import { cacheCashierPage } from '@/lib/pwa';
 import { pos } from '@/routes';
 import { receipt } from '@/routes/orders';
 import { checkout } from '@/routes/pos';
@@ -114,9 +121,18 @@ type Sale = {
     card: number;
     change: number;
     replayed: boolean;
+    /** Saved on this device, not yet on the server. */
+    offline?: boolean;
 };
 
 type Stored = { lines: Line[]; clientUuid: string };
+
+type QueuedItems = {
+    variant_id: string;
+    quantity: number;
+    note: string | null;
+    modifier_option_ids: string[];
+}[];
 
 const MAX_QUANTITY = 9999;
 
@@ -467,11 +483,21 @@ function SaleDoneDialog({
             <DialogContent className="sm:max-w-sm">
                 <DialogHeader className="items-center text-center">
                     <div className="flex size-12 items-center justify-center rounded-full border-2 border-foreground bg-lilac text-ink">
-                        <CircleCheck className="size-6" />
+                        {sale.offline ? (
+                            <CloudOff className="size-6" />
+                        ) : (
+                            <CircleCheck className="size-6" />
+                        )}
                     </div>
-                    <DialogTitle>Transaksi berhasil</DialogTitle>
+                    <DialogTitle>
+                        {sale.offline
+                            ? 'Tersimpan offline'
+                            : 'Transaksi berhasil'}
+                    </DialogTitle>
                     <DialogDescription className="num">
-                        {sale.number}
+                        {sale.offline
+                            ? 'Belum tercatat di server. Dikirim otomatis saat koneksi kembali; nomor transaksi dan struk tersedia setelah itu.'
+                            : sale.number}
                         {sale.replayed && ' · sudah tercatat sebelumnya'}
                     </DialogDescription>
                 </DialogHeader>
@@ -490,10 +516,12 @@ function SaleDoneDialog({
                     </p>
                 </div>
                 <DialogFooter className="sm:justify-center">
-                    <Button variant="outline" onClick={print}>
-                        <Printer />
-                        Cetak struk
-                    </Button>
+                    {!sale.offline && (
+                        <Button variant="outline" onClick={print}>
+                            <Printer />
+                            Cetak struk
+                        </Button>
+                    )}
                     <Button onClick={onClose} autoFocus>
                         Transaksi baru
                     </Button>
@@ -519,6 +547,8 @@ function Register({
     discounts: Discount[];
 }) {
     const cart = useCart(branch.id);
+    const userId = String(usePage().props.auth.user.id);
+    const offline = useOfflineSales(userId);
     const [query, setQuery] = useState('');
     const [category, setCategory] = useState<string | null>(null);
     const [picking, setPicking] = useState<{
@@ -704,22 +734,86 @@ function Register({
         });
     }, [cart.load]);
 
+    useEffect(() => {
+        if (navigator.onLine) {
+            cacheCashierPage();
+        }
+    }, []);
+
+    /**
+     * No connection: keep the sale on this device. Same client_uuid as the
+     * attempt that may have reached the server, so a sale that did get
+     * through is recognised as a duplicate when it is synced.
+     */
+    const saveOffline = async (tender: Tender, items: QueuedItems) => {
+        try {
+            await enqueue({
+                client_uuid: cart.clientUuid,
+                user_id: userId,
+                shift_id: shift.id,
+                sold_at: new Date().toISOString(),
+                device_id: deviceId(),
+                expected_total: total,
+                tendered: tender.tendered,
+                card_amount: tender.card_amount,
+                card_reference: tender.card_reference,
+                discount_id: discountId,
+                items,
+            });
+        } catch {
+            setError(
+                'Tidak ada koneksi dan perangkat ini tidak bisa menyimpan transaksi. Coba lagi saat online.',
+            );
+
+            return;
+        }
+
+        offline.markUnreachable();
+        await offline.refresh();
+        setSale({
+            id: '',
+            number: '',
+            grand_total: total,
+            tendered: tender.tendered,
+            card: tender.card_amount,
+            change: Math.max(0, tender.tendered - (total - tender.card_amount)),
+            replayed: false,
+            offline: true,
+        });
+        setPaying(false);
+        setDiscountId(null);
+        cart.reset();
+    };
+
     const pay = (tender: Tender) => {
+        const items: QueuedItems = cart.lines.map((line) => ({
+            variant_id: line.variantId,
+            quantity: line.quantity,
+            note: line.note || null,
+            modifier_option_ids: line.modifierIds,
+        }));
+
+        if (!navigator.onLine) {
+            void saveOffline(tender, items);
+
+            return;
+        }
+
         router.post(
             checkout.url(),
             {
                 client_uuid: cart.clientUuid,
-                items: cart.lines.map((line) => ({
-                    variant_id: line.variantId,
-                    quantity: line.quantity,
-                    note: line.note || null,
-                    modifier_option_ids: line.modifierIds,
-                })),
+                items,
                 discount_id: discountId,
                 ...tender,
                 expected_total: total,
             },
             {
+                onNetworkError: () => {
+                    void saveOffline(tender, items);
+
+                    return false;
+                },
                 preserveScroll: true,
                 preserveState: true,
                 onStart: () => {
@@ -750,7 +844,8 @@ function Register({
                             transaksi
                         </p>
                     </div>
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                        <OfflineStatus offline={offline} />
                         <Button
                             type="button"
                             variant="outline"

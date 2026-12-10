@@ -1,6 +1,7 @@
 <?php
 
 use App\Modules\Sales\Http\Controllers\HeldCartController;
+use App\Modules\Sales\Http\Controllers\OfflineSyncController;
 use App\Modules\Sales\Http\Controllers\OrderController;
 use App\Modules\Sales\Http\Controllers\PosController;
 use App\Modules\Sales\Http\Controllers\ShiftController;
@@ -9,6 +10,10 @@ use Illuminate\Support\Facades\Route;
 Route::middleware(['auth', 'verified', 'tenant'])->group(function () {
     Route::get('pos', [PosController::class, 'show'])->name('pos');
     Route::post('pos/checkout', [PosController::class, 'checkout'])->name('pos.checkout')->middleware('throttle:60,1');
+    Route::post('pos/sync', [OfflineSyncController::class, 'sync'])->name('pos.sync')->middleware('throttle:30,1');
+    Route::get('pos/offline-conflicts', [OfflineSyncController::class, 'index'])->name('offline-conflicts.index');
+    Route::post('pos/offline-conflicts/{conflict}/accept', [OfflineSyncController::class, 'accept'])->name('offline-conflicts.accept')->whereUuid('conflict');
+    Route::post('pos/offline-conflicts/{conflict}/reject', [OfflineSyncController::class, 'reject'])->name('offline-conflicts.reject')->whereUuid('conflict');
     Route::post('pos/held', [HeldCartController::class, 'store'])->name('pos.held.store');
     Route::post('pos/held/{heldCart}/resume', [HeldCartController::class, 'resume'])->name('pos.held.resume')->whereUuid('heldCart');
     Route::delete('pos/held/{heldCart}', [HeldCartController::class, 'destroy'])->name('pos.held.destroy')->whereUuid('heldCart');
