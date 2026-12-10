@@ -31,6 +31,12 @@ backed by a named check.
 
 ### Verified
 
+- Supabase: all migrations ran as `kasir_app`; `tenancy:doctor` passes there
+  (no BYPASSRLS, forced RLS, session pooler, Data API roles without table
+  privileges). The Supabase security advisor flagged three functions with a
+  mutable `search_path`; a migration pins them, advisor now clean.
+- A `#` in an unquoted `.env` value starts a comment: passwords with `#`
+  must be quoted in `.env.supabase`.
 - `VERCEL=1 npm run build` builds without PHP; `api/index.php` served by
   PHP's built-in server renders pages, generates https URLs behind the
   forwarded proto and writes only under `/tmp`.
