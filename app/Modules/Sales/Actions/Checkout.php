@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Audit\Support\AuditLogger;
 use App\Modules\Branches\Models\Branch;
 use App\Modules\Catalog\Models\Discount;
+use App\Modules\Customers\Support\Loyalty;
 use App\Modules\Restaurant\Support\ServiceDetails;
 use App\Modules\Sales\Models\CashSession;
 use App\Modules\Sales\Models\Order;
@@ -38,10 +39,11 @@ class Checkout
         private readonly OrderBuilder $builder,
         private readonly PaymentRecorder $payments,
         private readonly AuditLogger $audit,
+        private readonly Loyalty $loyalty,
     ) {}
 
     /**
-     * @param  array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
+     * @param  array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, customer_id?: string|null, points?: int, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
      * @return array{order: Order, replayed: bool}
      */
     public function handle(User $cashier, Branch $branch, array $data, ?SaleOrigin $origin = null, ?ServiceDetails $service = null): array
@@ -56,7 +58,7 @@ class Checkout
      * A bill: the order goes to the kitchen now and is paid later from the
      * open orders list. Needs a connection (not available offline).
      *
-     * @param  array{client_uuid: string, expected_total: int, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
+     * @param  array{client_uuid: string, expected_total: int, discount_id: string|null, customer_id?: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
      * @return array{order: Order, replayed: bool}
      */
     public function open(User $cashier, Branch $branch, array $data, ServiceDetails $service): array
@@ -75,6 +77,11 @@ class Checkout
                 session: $session,
                 open: true,
             );
+
+            if (($data['customer_id'] ?? null) !== null) {
+                $this->loyalty->attach($order, $data['customer_id']);
+                $order->save();
+            }
 
             $this->audit->record('order.opened', $order, ['name' => $order->number, 'amount' => $order->grand_total], $branch->id);
 
@@ -120,7 +127,7 @@ class Checkout
     }
 
     /**
-     * @param  array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
+     * @param  array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, customer_id?: string|null, points?: int, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
      */
     private function sell(User $cashier, Branch $branch, array $data, SaleOrigin $origin, ServiceDetails $service): Order
     {
@@ -141,7 +148,10 @@ class Checkout
             deviceId: $origin->deviceId,
         );
 
-        return $this->payments->record($order, $session, $cashier->id, $data['tendered'], $data['card_amount'], $data['card_reference']);
+        return $this->payments->record(
+            $order, $session, $cashier->id, $data['tendered'], $data['card_amount'], $data['card_reference'],
+            $data['customer_id'] ?? null, $data['points'] ?? 0,
+        );
     }
 
     /**

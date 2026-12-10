@@ -4,6 +4,7 @@ namespace App\Modules\Sales\Actions;
 
 use App\Models\User;
 use App\Modules\Audit\Support\AuditLogger;
+use App\Modules\Customers\Support\Loyalty;
 use App\Modules\Inventory\Actions\SaleStock;
 use App\Modules\Sales\Models\CashMovement;
 use App\Modules\Sales\Models\CashSession;
@@ -22,6 +23,8 @@ use Illuminate\Validation\ValidationException;
  *   order's branch, as a negative `refund` movement; it cannot exceed what
  *   that drawer should hold.
  * - The card part is refunded on the EDC terminal; its reference is recorded.
+ * - A part paid with points goes back to the customer as points; points the
+ *   sale earned are taken back.
  *
  * The order stays `completed` (it happened) and its payment status becomes
  * `refunded`. Nothing is edited away.
@@ -31,6 +34,7 @@ class RefundOrder
     public function __construct(
         private readonly AuditLogger $audit,
         private readonly SaleStock $stock,
+        private readonly Loyalty $loyalty,
     ) {}
 
     public function handle(Order $order, User $user, string $reason, ?string $cardReference, bool $restock = false): Refund
@@ -59,6 +63,7 @@ class RefundOrder
         $payments = Payment::query()->where('order_id', $locked->id)->where('status', 'paid')->get();
         $cash = (int) $payments->where('method', Payment::CASH)->sum('amount');
         $card = (int) $payments->where('method', Payment::CARD)->sum('amount');
+        $points = (int) $payments->where('method', Payment::POINTS)->sum('amount');
 
         if ($card > 0 && $cardReference === null) {
             throw ValidationException::withMessages(['card_reference' => 'Isi kode refund dari mesin EDC untuk bagian kartu.']);
@@ -89,7 +94,8 @@ class RefundOrder
         $refund->order_id = $locked->id;
         $refund->branch_id = $locked->branch_id;
         $refund->cash_session_id = $drawer?->id;
-        $refund->amount = $cash + $card;
+        $refund->amount = $cash + $card + $points;
+        $refund->points_amount = $points;
         $refund->cash_amount = $cash;
         $refund->card_amount = $card;
         $refund->card_reference = $card > 0 ? $cardReference : null;
@@ -116,6 +122,8 @@ class RefundOrder
         $locked->payment_status = Order::PAYMENT_REFUNDED;
         $locked->save();
 
+        $this->loyalty->reverse($locked, $user->id);
+
         // Goods that came back unused can be sold again; food usually cannot.
         if ($restock) {
             $this->stock->giveBack($locked, 'refund', $user->id, $reason);
@@ -126,6 +134,7 @@ class RefundOrder
             'amount' => $refund->amount,
             'cash' => $cash,
             'card' => $card,
+            'points' => $points,
             'reason' => $reason,
             'restocked' => $restock,
         ], $locked->branch_id);

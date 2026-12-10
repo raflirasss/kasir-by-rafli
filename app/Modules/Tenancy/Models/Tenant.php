@@ -34,6 +34,9 @@ use Illuminate\Database\Eloquent\SoftDeletes;
  * @property CarbonImmutable|null $created_at
  * @property CarbonImmutable|null $updated_at
  * @property CarbonImmutable|null $deleted_at
+ * @property bool $loyalty_enabled
+ * @property int $loyalty_spend_per_point Rupiah spent (excluding tax) for one point.
+ * @property int $loyalty_point_value Rupiah one point pays.
  */
 #[Fillable(['name', 'slug', 'business_type', 'timezone', 'currency', 'locale', 'country', 'phone', 'email', 'address', 'city'])]
 class Tenant extends Model
@@ -47,6 +50,9 @@ class Tenant extends Model
         'currency' => 'IDR',
         'locale' => 'id',
         'country' => 'ID',
+        'loyalty_enabled' => false,
+        'loyalty_spend_per_point' => 10_000,
+        'loyalty_point_value' => 100,
     ];
 
     /**
@@ -57,6 +63,9 @@ class Tenant extends Model
         return [
             'business_type' => BusinessType::class,
             'status' => TenantStatus::class,
+            'loyalty_enabled' => 'boolean',
+            'loyalty_spend_per_point' => 'integer',
+            'loyalty_point_value' => 'integer',
         ];
     }
 

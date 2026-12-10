@@ -22,6 +22,7 @@ use LogicException;
  * @property int $amount
  * @property int $cash_amount
  * @property int $card_amount
+ * @property int $points_amount Rupiah paid with points, given back as points
  * @property string|null $card_reference
  * @property string $reason
  * @property string $refunded_by_user_id

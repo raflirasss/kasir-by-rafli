@@ -4,6 +4,7 @@ namespace App\Modules\Sales\Models;
 
 use App\Models\User;
 use App\Modules\Branches\Models\Branch;
+use App\Modules\Customers\Models\Customer;
 use App\Modules\Restaurant\Models\KitchenTicket;
 use App\Modules\Tenancy\Concerns\BelongsToTenant;
 use Carbon\CarbonImmutable;
@@ -62,6 +63,10 @@ use LogicException;
  * @property string|null $table_name
  * @property int|null $queue_number
  * @property string|null $customer_name
+ * @property string|null $customer_id Registered customer (loyalty), if any
+ * @property int $points_earned
+ * @property int $points_redeemed
+ * @property-read Customer|null $customer
  * @property-read Refund|null $refund
  * @property-read Branch $branch
  * @property-read User|null $cashier
@@ -74,6 +79,12 @@ use LogicException;
 class Order extends Model
 {
     use BelongsToTenant, HasUuids;
+
+    /** Database defaults, so a new order in memory has them too. */
+    protected $attributes = [
+        'points_earned' => 0,
+        'points_redeemed' => 0,
+    ];
 
     public const STATUS_OPEN = 'open';
 
@@ -152,6 +163,14 @@ class Order extends Model
     public function branch(): BelongsTo
     {
         return $this->belongsTo(Branch::class)->withTrashed();
+    }
+
+    /**
+     * @return BelongsTo<Customer, $this>
+     */
+    public function customer(): BelongsTo
+    {
+        return $this->belongsTo(Customer::class);
     }
 
     /**

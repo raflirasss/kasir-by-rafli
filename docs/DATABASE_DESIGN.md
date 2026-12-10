@@ -343,6 +343,22 @@ Migration `2026_12_18_000001`: `branches.queue_display_hash` (SHA-256 of the
 secret link token, unique), `queue_display_encrypted` (the token, encrypted
 with the app key), `queue_display_rotated_at`. Realtime adds no tables.
 
+## Part A10 — Phase 7 schema, part 2 (customers and loyalty)
+
+Migration `2026_12_20_000001`:
+
+| Table / column                                                              | Notes                                                                                                                                                                                                                                                                            |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `tenants.loyalty_enabled`, `loyalty_spend_per_point`, `loyalty_point_value` | check: 100–10.000.000 rupiah per point, 1–1.000.000 rupiah a point pays                                                                                                                                                                                                          |
+| `customers`                                                                 | name, phone (62…, unique per tenant while set), email, `points_balance` (check ≥ 0), `consented_at`, `marketing_consent`, `anonymized_at`. Check: an active customer has a name, phone and consent; an erased one has no name, phone, email or marketing consent. RLS: no delete |
+| `loyalty_entries`                                                           | append-only (RLS): type `earn`, `redeem`, `earn_reversed`, `redeem_returned` (need an order) or `adjust` (needs a note); signed points; `balance_after` ≥ 0. FKs `(tenant, customer)`, `(tenant, order)`                                                                         |
+| `orders.customer_id`, `points_earned`, `points_redeemed`                    | FK `(tenant, customer)`; points need a customer                                                                                                                                                                                                                                  |
+| `payments.points`, method `points`, confirmed via `loyalty`                 | a points payment has no tender or change                                                                                                                                                                                                                                         |
+| `refunds.points_amount`                                                     | amount = cash + card + points                                                                                                                                                                                                                                                    |
+
+The balance on `customers` is changed only in the same transaction as the
+ledger entry, with the customer row locked.
+
 ## Part B — Later phases (conceptual, reviewed, not yet migrated)
 
 All tables below carry `id`, `tenant_id`, timestamps, and RLS unless noted.

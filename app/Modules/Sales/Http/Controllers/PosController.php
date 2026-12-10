@@ -8,6 +8,7 @@ use App\Modules\Branches\Support\BranchContext;
 use App\Modules\Catalog\Models\Category;
 use App\Modules\Catalog\Models\Discount;
 use App\Modules\Catalog\Support\SellableProducts;
+use App\Modules\Customers\Support\Loyalty;
 use App\Modules\Restaurant\Models\DiningTable;
 use App\Modules\Sales\Actions\Checkout;
 use App\Modules\Sales\Http\Requests\CheckoutRequest;
@@ -30,7 +31,7 @@ use Inertia\Response;
  */
 class PosController extends Controller
 {
-    public function show(Request $request, BranchContext $branches, LocalTime $time, CartPricer $pricer): Response
+    public function show(Request $request, BranchContext $branches, LocalTime $time, CartPricer $pricer, Loyalty $loyalty): Response
     {
         Gate::authorize('pos.use');
 
@@ -62,6 +63,11 @@ class PosController extends Controller
             'products' => $session === null ? [] : SellableProducts::for($branch),
             'discounts' => $session === null || ! $user->can('discount.apply') ? [] : $this->availableDiscounts(),
             'held' => $session === null ? [] : $this->heldCarts($branch->id, $pricer, $time, $branch),
+            'loyalty' => [
+                'enabled' => $loyalty->enabled(),
+                'point_value' => $loyalty->program()->loyalty_point_value,
+                'spend_per_point' => $loyalty->program()->loyalty_spend_per_point,
+            ],
             'open_orders' => $branch === null ? ['bills' => 0, 'waiting' => 0] : [
                 'bills' => Order::query()->where('branch_id', $branch->id)->where('status', Order::STATUS_OPEN)->whereNotNull('confirmed_at')->count(),
                 'waiting' => Order::query()->where('branch_id', $branch->id)->where('status', Order::STATUS_OPEN)->whereNull('confirmed_at')->count(),
@@ -69,7 +75,7 @@ class PosController extends Controller
         ]);
     }
 
-    public function checkout(CheckoutRequest $request, Checkout $checkout, BranchContext $branches): RedirectResponse
+    public function checkout(CheckoutRequest $request, Checkout $checkout, BranchContext $branches, Loyalty $loyalty): RedirectResponse
     {
         $branch = $branches->current();
         $user = $request->user();
@@ -92,6 +98,7 @@ class PosController extends Controller
             'replayed' => $replayed,
             'queue_number' => $order->queue_number,
             'table_name' => $order->table_name,
+            'loyalty' => $loyalty->receipt($order),
         ]);
 
         return to_route('pos');

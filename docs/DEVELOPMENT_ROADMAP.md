@@ -4,7 +4,7 @@ The platform is built in eight phases. A phase is finished only when its exit
 criteria are met and its tests are green; the next major phase does not start
 while critical tests of the current one fail.
 
-**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) complete except kitchen stations and per-item status. Phase 7 (advanced SaaS) part 1 (reports) built; part 2 (customers and loyalty) is next.**
+**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) complete except kitchen stations and per-item status. Phase 7 (advanced SaaS) parts 1 (reports) and 2 (customers and loyalty) built; part 3 (plans and entitlements) is next.**
 
 ## Phase summary
 
@@ -491,13 +491,38 @@ Checks: Pest 290 passed (2444 assertions; new `SalesReportTest`, 5 tests),
 PHPStan 0, TypeScript/lint/build pass, Playwright 10/10. Chart colour
 validated (light and dark) with the dataviz palette checker.
 
-### Part 2 (next) — customers and loyalty
+### Part 2 built (2026-12-10) — customers and loyalty
 
-- [ ] Customer records (consent and purpose per UU PDP, export/delete on
-      request), attach to a sale, history
-- [ ] Points earned and redeemed through a ledger
+- [x] Points programme per business (off by default): rupiah spent per
+      point and rupiah a point pays, set by the owner or a manager
+- [x] Customers registered at the till only with their consent (UU PDP),
+      one record per phone number (stored as 62…); optional email and
+      separate consent for promotions
+- [x] Till: find a customer by the full phone number or a few name matches
+      (masked numbers, never a list of everyone); points shown on the
+      receipt; online only (an offline sale cannot carry a customer)
+- [x] Points through an append-only ledger with the balance after each
+      entry; the balance can never go below zero (database check)
+- [x] Earned on what was spent (without tax, after the part paid with
+      points); used as a payment method (`points`), so payments still add up
+      to the sale total and the report reconciles
+- [x] Void and refund give the points used back and take the points earned
+      back (only as far as the balance goes); a refund records the points part
+- [x] A bill opened with a customer earns points when it is paid
+- [x] Manager pages: customer list and search, ledger and purchases,
+      correct data, adjust points with a reason, download the customer's
+      data (JSON), erase on request (anonymised; sales stay, points lapse)
+- [x] Permission `customer.manage` (owner, admin, manager)
 
-### Part 3 — plans and entitlements
+Not built: paying a bill with points from the bills screen (the server
+accepts it; the screen does not offer it yet), points expiry, tiers,
+promotional messages (consent is recorded, nothing is sent).
+
+Checks: Pest 302 passed (new `LoyaltyTest`, 12 tests), PHPStan 0,
+TypeScript/lint/build pass, Playwright 11/11 (register at the till, earn,
+pay with points, ledger).
+
+### Part 3 (next) — plans and entitlements
 
 - [ ] Plans with limits (branches, members, devices), enforced on the
       server; subscription billing kept apart from POS payments

@@ -58,6 +58,8 @@ import { pos } from '@/routes';
 import { receipt } from '@/routes/orders';
 import { useLiveReload } from '@/lib/realtime';
 import { index as openOrdersIndex } from '@/routes/open-orders';
+import { CustomerPicker } from '@/components/pos/customer-picker';
+import type { CustomerCard } from '@/components/pos/customer-picker';
 import { checkout } from '@/routes/pos';
 import { store as storeBill } from '@/routes/pos/bills';
 import { show as showShift, store as openShift } from '@/routes/shifts';
@@ -130,6 +132,13 @@ type Props = {
     products: Product[];
     held: HeldCart[];
     open_orders: { bills: number; waiting: number };
+    loyalty: Loyalty;
+};
+
+type Loyalty = {
+    enabled: boolean;
+    point_value: number;
+    spend_per_point: number;
 };
 
 type Line = {
@@ -155,6 +164,13 @@ type Sale = {
     offline?: boolean;
     /** Saved as a bill, to be paid later. */
     open?: boolean;
+    loyalty?: {
+        name: string;
+        used: number;
+        value: number;
+        earned: number;
+        balance: number;
+    } | null;
 };
 
 type Stored = { lines: Line[]; clientUuid: string };
@@ -681,6 +697,19 @@ function SaleDoneDialog({
                         </p>
                     </div>
                 )}
+                {sale.loyalty && (
+                    <p
+                        data-test="loyalty-receipt"
+                        className="num rounded-md border-2 border-foreground px-3 py-2 text-center text-sm"
+                    >
+                        {sale.loyalty.name}
+                        {sale.loyalty.used > 0 &&
+                            ` · pakai ${formatNumber(sale.loyalty.used)} poin (${formatRupiah(sale.loyalty.value)})`}
+                        {sale.loyalty.earned > 0 &&
+                            ` · dapat ${formatNumber(sale.loyalty.earned)} poin`}
+                        {` · saldo ${formatNumber(sale.loyalty.balance)} poin`}
+                    </p>
+                )}
                 <DialogFooter className="sm:justify-center">
                     {!sale.offline && !sale.open && (
                         <Button variant="outline" onClick={print}>
@@ -706,10 +735,12 @@ function Register({
     discounts,
     tables,
     openOrders,
+    loyalty,
 }: {
     branch: PosBranch;
     tables: DiningTable[];
     openOrders: Props['open_orders'];
+    loyalty: Loyalty;
     shift: Shift;
     categories: Props['categories'];
     products: Product[];
@@ -745,6 +776,7 @@ function Register({
     const [holding, setHolding] = useState(false);
     const [showHeld, setShowHeld] = useState(false);
     const [service, setService] = useState<Service>(NO_SERVICE);
+    const [customer, setCustomer] = useState<CustomerCard | null>(null);
     const searchRef = useRef<HTMLInputElement>(null);
 
     const variants = useMemo(() => {
@@ -928,6 +960,15 @@ function Register({
      * through is recognised as a duplicate when it is synced.
      */
     const saveOffline = async (tender: Tender, items: QueuedItems) => {
+        if (customer !== null) {
+            // Points need the server: balances cannot be checked offline.
+            setError(
+                'Tidak ada koneksi. Pelanggan dan poin hanya bisa dipakai saat online: lepas pelanggan untuk menyimpan transaksi offline.',
+            );
+
+            return;
+        }
+
         try {
             await enqueue({
                 client_uuid: cart.clientUuid,
@@ -991,6 +1032,7 @@ function Register({
                 discount_id: discountId,
                 ...servicePayload(service),
                 ...tender,
+                customer_id: customer?.id ?? null,
                 expected_total: total,
             },
             {
@@ -1010,6 +1052,7 @@ function Register({
                     setPaying(false);
                     setDiscountId(null);
                     setService(NO_SERVICE);
+                    setCustomer(null);
                     cart.reset();
                 },
                 onError: (errors) => setError(firstError(errors)),
@@ -1037,6 +1080,7 @@ function Register({
                 })),
                 discount_id: discountId,
                 ...servicePayload(service),
+                customer_id: customer?.id ?? null,
                 expected_total: total,
             },
             {
@@ -1050,6 +1094,7 @@ function Register({
                 onSuccess: () => {
                     setDiscountId(null);
                     setService(NO_SERVICE);
+                    setCustomer(null);
                     cart.reset();
                 },
                 onError: (errors) => setError(firstError(errors)),
@@ -1368,6 +1413,13 @@ function Register({
                         onChange={setService}
                     />
 
+                    {loyalty.enabled && (
+                        <CustomerPicker
+                            customer={customer}
+                            onChange={setCustomer}
+                        />
+                    )}
+
                     <div className="grid gap-1.5 border-t-2 border-foreground px-4 py-3 text-sm">
                         <div className="flex justify-between">
                             <span>Subtotal ({itemCount} item)</span>
@@ -1491,6 +1543,14 @@ function Register({
             {paying && (
                 <PayDialog
                     total={total}
+                    points={
+                        loyalty.enabled && customer && customer.points > 0
+                            ? {
+                                  balance: customer.points,
+                                  value: loyalty.point_value,
+                              }
+                            : null
+                    }
                     processing={processing}
                     error={error}
                     onPay={pay}
@@ -1545,6 +1605,7 @@ export default function PosIndex({
     discounts,
     tables,
     open_orders,
+    loyalty,
 }: Props) {
     return (
         <>
@@ -1572,6 +1633,7 @@ export default function PosIndex({
                     discounts={discounts}
                     tables={tables}
                     openOrders={open_orders}
+                    loyalty={loyalty}
                 />
             )}
         </>

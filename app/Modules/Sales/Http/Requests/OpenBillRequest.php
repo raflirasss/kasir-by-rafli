@@ -16,7 +16,7 @@ class OpenBillRequest extends CheckoutRequest
     public function rules(): array
     {
         $rules = parent::rules();
-        unset($rules['tendered'], $rules['card_amount'], $rules['card_reference']);
+        unset($rules['tendered'], $rules['card_amount'], $rules['card_reference'], $rules['points']);
 
         return $rules;
     }

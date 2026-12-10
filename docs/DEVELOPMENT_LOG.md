@@ -6,6 +6,59 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Phase 7: Advanced SaaS, part 2 (customers and loyalty)
+
+### Decisions
+
+1. **Points as a payment method**, not a discount: the sale keeps its real
+   prices and tax, payments still add up to the total, and reports
+   reconcile without special cases.
+2. **Earn on money actually spent** (without tax, after points), so points
+   cannot buy points.
+3. **Reversal stops at zero**: if earned points were already spent, the
+   rest is not chased (no negative balances).
+4. **Erasure anonymises** instead of deleting: orders and reports stay
+   correct, the person cannot be identified. Remaining points lapse,
+   recorded in the ledger.
+5. **No personal data in audit logs**, because those cannot be deleted.
+6. **Online only**: balances cannot be checked on an offline device, so an
+   offline sale cannot carry a customer; the till says so.
+7. **Till lookup is narrow**: the full phone number, or at least three
+   letters of a name for a few matches, numbers masked.
+
+### Problems found
+
+- End-to-end test caught a 500 after a successful sale: a new order in
+  memory had no value for `points_redeemed` (database default not loaded),
+  which broke the receipt. Fixed with model defaults; the Pest helper now
+  checks for the redirect, not just "no validation errors".
+- A duplicate phone number aborted the surrounding transaction; saves now
+  run in a savepoint.
+- RLS append-only tables silently ignore updates and deletes (no error); the
+  test checks that nothing changed.
+- The success messages used a session key the app does not show; switched
+  to the app's toast flash.
+
+### Verified
+
+- Pest 302 passed, including `LoyaltyTest` (12 tests: consent and one
+  record per number; narrow lookup and no cross-business matches; earn
+  without tax; pay with points and reconcile; overspend, over-total, no
+  customer, programme off; other business's and erased customers refused;
+  void and refund give points back; reversal stops at zero; manager pages,
+  export, erasure without traces in the audit trail; ledger immutable;
+  programme settings).
+- PHPStan 0; TypeScript, lint and build pass; Playwright 11/11.
+- Browser (dev database): customers page and till load without errors
+  (the programme was left off on the dev database).
+
+### Not verified
+
+- Paying a bill with points from the bills screen (server path tested only
+  through checkout; the screen has no points field yet).
+
+---
+
 ## 2026-12-10 — Phase 7: Advanced SaaS, part 1 (reports)
 
 ### Decisions

@@ -41,6 +41,8 @@ class CheckoutRequest extends FormRequest
             'tendered' => ['required', 'integer', 'min:0', 'max:'.self::MAX_TENDERED],
             'card_amount' => ['nullable', 'integer', 'min:0', 'max:'.(CatalogRules::MAX_PRICE * 10)],
             'card_reference' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-]+$/'],
+            'customer_id' => ['nullable', 'uuid'],
+            'points' => ['nullable', 'integer', 'min:0', 'max:10000000'],
             'expected_total' => ['required', 'integer', 'min:0', 'max:'.(CatalogRules::MAX_PRICE * 10)],
             ...ServiceDetails::rules(),
         ];
@@ -59,6 +61,8 @@ class CheckoutRequest extends FormRequest
             'card_amount' => 'jumlah kartu',
             'card_reference' => 'kode approval',
             'customer_name' => 'nama pelanggan',
+            'customer_id' => 'pelanggan',
+            'points' => 'poin',
         ];
     }
 
@@ -68,7 +72,7 @@ class CheckoutRequest extends FormRequest
     }
 
     /**
-     * @return array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}
+     * @return array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, customer_id?: string|null, points?: int, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}
      */
     public function payload(): array
     {
@@ -81,6 +85,8 @@ class CheckoutRequest extends FormRequest
             'card_amount' => $this->integer('card_amount'),
             'card_reference' => $this->filled('card_reference') ? strtoupper($this->string('card_reference')->trim()->toString()) : null,
             'discount_id' => $this->filled('discount_id') ? $this->string('discount_id')->lower()->toString() : null,
+            'customer_id' => $this->filled('customer_id') ? $this->string('customer_id')->lower()->toString() : null,
+            'points' => $this->integer('points'),
             'items' => $items,
         ];
     }

@@ -23,9 +23,9 @@ final class SettleOrder
         private readonly AuditLogger $audit,
     ) {}
 
-    public function handle(Order $order, User $cashier, Branch $branch, int $tendered, int $card, ?string $cardReference): Order
+    public function handle(Order $order, User $cashier, Branch $branch, int $tendered, int $card, ?string $cardReference, ?string $customerId = null, int $points = 0): Order
     {
-        return DB::transaction(function () use ($order, $cashier, $branch, $tendered, $card, $cardReference): Order {
+        return DB::transaction(function () use ($order, $cashier, $branch, $tendered, $card, $cardReference, $customerId, $points): Order {
             $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
             if ($locked->branch_id !== $branch->id) {
@@ -51,7 +51,7 @@ final class SettleOrder
                 throw ValidationException::withMessages(['order' => 'Buka shift terlebih dahulu.']);
             }
 
-            $this->payments->record($locked, $session, $cashier->id, $tendered, $card, $cardReference);
+            $this->payments->record($locked, $session, $cashier->id, $tendered, $card, $cardReference, $customerId, $points);
 
             $this->audit->record('order.settled', $locked, ['name' => $locked->number, 'amount' => $locked->grand_total], $branch->id);
 

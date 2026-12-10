@@ -341,3 +341,23 @@ branch the member may see. Definitions:
   sales − their grand total; should be 0.
 - **Products**: lines of sales not refunded; net = line total − line tax
   (after discount, before service charge).
+
+### 4.7 Customers and loyalty — built (Phase 7, part 2)
+
+| Method | Path                     | Purpose                                                                                        | Permission        |
+| ------ | ------------------------ | ---------------------------------------------------------------------------------------------- | ----------------- |
+| GET    | `/pos/customers?q=`      | JSON: full phone number (exact) or ≥ 3 letters of a name; at most 8, phone masked; 60 a minute | `pos.use`         |
+| POST   | `/pos/customers`         | JSON: register; `consent` must be accepted; 20 a minute                                        | `pos.use`         |
+| GET    | `/customers`             | list and search; programme settings                                                            | `customer.manage` |
+| PUT    | `/customers/program`     | `enabled`, `spend_per_point`, `point_value`                                                    | `customer.manage` |
+| GET    | `/customers/{id}`        | profile, ledger (50), purchases (20)                                                           | `customer.manage` |
+| PATCH  | `/customers/{id}`        | correct name, phone, email, promotions consent                                                 | `customer.manage` |
+| POST   | `/customers/{id}/points` | adjust ± points with a reason                                                                  | `customer.manage` |
+| GET    | `/customers/{id}/export` | the customer's data as JSON; audited; 10 a minute                                              | `customer.manage` |
+| POST   | `/customers/{id}/erase`  | `confirm=HAPUS`; anonymise, points lapse                                                       | `customer.manage` |
+
+Checkout (`/pos/checkout`) and paying a bill (`/open-orders/{id}/settle`)
+accept `customer_id` and `points`; opening a bill accepts `customer_id`.
+The server checks the customer belongs to the business and is not erased,
+that the balance covers the points and that their value does not exceed the
+total. Offline sales carry no customer.

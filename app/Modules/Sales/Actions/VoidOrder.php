@@ -4,6 +4,7 @@ namespace App\Modules\Sales\Actions;
 
 use App\Models\User;
 use App\Modules\Audit\Support\AuditLogger;
+use App\Modules\Customers\Support\Loyalty;
 use App\Modules\Inventory\Actions\SaleStock;
 use App\Modules\Restaurant\Support\OrderService;
 use App\Modules\Sales\Models\CashMovement;
@@ -28,6 +29,7 @@ class VoidOrder
         private readonly AuditLogger $audit,
         private readonly SaleStock $stock,
         private readonly OrderService $service,
+        private readonly Loyalty $loyalty,
     ) {}
 
     public function handle(Order $order, User $user, string $reason): Order
@@ -72,6 +74,9 @@ class VoidOrder
                 $movement->user_id = $user->id;
                 $movement->save();
             }
+
+            // Points used come back; points earned are taken back.
+            $this->loyalty->reverse($locked, $user->id);
 
             // The sale did not happen: its stock comes back.
             $this->stock->giveBack($locked, 'void', $user->id, $reason);

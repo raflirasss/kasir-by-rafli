@@ -205,7 +205,7 @@ final class SalesReport
         SQL, $this->bindings()))->pluck('amount', 'method');
 
         $refunded = $this->ints(<<<SQL
-            SELECT coalesce(sum(r.cash_amount), 0) AS cash, coalesce(sum(r.card_amount), 0) AS card
+            SELECT coalesce(sum(r.cash_amount), 0) AS cash, coalesce(sum(r.card_amount), 0) AS card, coalesce(sum(r.points_amount), 0) AS points
             FROM refunds r
             JOIN orders o ON o.tenant_id = r.tenant_id AND o.id = r.order_id
             JOIN branches b ON b.tenant_id = o.tenant_id AND b.id = o.branch_id
@@ -215,7 +215,7 @@ final class SalesReport
 
         $rows = [];
 
-        foreach (['cash', 'card'] as $method) {
+        foreach (['cash', 'card', 'points'] as $method) {
             $rows[] = [
                 'method' => $method,
                 'received' => (int) ($received[$method] ?? 0),

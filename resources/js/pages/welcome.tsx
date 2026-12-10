@@ -3,6 +3,7 @@ import {
     ArrowRight,
     ChartColumn,
     CloudOff,
+    Gift,
     Package,
     ShoppingCart,
     UtensilsCrossed,
@@ -58,6 +59,12 @@ const available: Feature[] = [
         body: 'Penjualan, refund, metode bayar, produk terlaris, dan laba kotor; unduh CSV.',
     },
     {
+        icon: Gift,
+        title: 'Pelanggan & poin',
+        body: 'Poin belanja untuk pelanggan, dengan persetujuan mereka; data bisa diunduh atau dihapus atas permintaan.',
+        tone: 'coral',
+    },
+    {
         icon: MapPin,
         title: 'Multi-cabang',
         body: 'Kelola semua lokasi usaha dari satu akun. Pindah cabang dalam satu ketukan.',
@@ -85,7 +92,7 @@ const available: Feature[] = [
     },
 ];
 
-const upcoming = ['QRIS', 'Pelanggan & poin', 'Paket langganan'];
+const upcoming = ['QRIS', 'Paket langganan'];
 
 export default function Welcome() {
     const { auth } = usePage().props;

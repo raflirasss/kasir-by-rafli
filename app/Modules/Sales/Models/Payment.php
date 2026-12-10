@@ -29,6 +29,7 @@ use LogicException;
  * @property int $change_amount
  * @property string $confirmed_via
  * @property string|null $reference EDC approval code
+ * @property int|null $points Points used, for a `points` payment
  * @property string $received_by_user_id
  * @property CarbonImmutable|null $paid_at
  * @property CarbonImmutable|null $refunded_at
@@ -40,6 +41,9 @@ class Payment extends Model
     public const CASH = 'cash';
 
     public const CARD = 'card';
+
+    /** Paid with the customer's loyalty points (see Customers\Support\Loyalty). */
+    public const POINTS = 'points';
 
     /**
      * @return array<string, string>

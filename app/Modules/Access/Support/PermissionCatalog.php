@@ -148,6 +148,15 @@ final class PermissionCatalog
                 ],
             ],
         ],
+        'customer' => [
+            'label' => 'Pelanggan',
+            'permissions' => [
+                'customer.manage' => [
+                    'label' => 'Kelola pelanggan & poin',
+                    'description' => 'Melihat daftar dan riwayat pelanggan, mengubah data, menghapus data pribadi atas permintaan, mengunduh data pelanggan, menyesuaikan poin, dan mengatur program poin. Kasir tetap bisa mencari dan mendaftarkan pelanggan di layar kasir.',
+                ],
+            ],
+        ],
         'report' => [
             'label' => 'Laporan',
             'permissions' => [
@@ -195,7 +204,7 @@ final class PermissionCatalog
                 'branch.view', 'member.view', 'member.invite', 'role.view', 'audit.view',
                 'catalog.view', 'catalog.manage', 'pos.use', 'discount.apply', 'order.view', 'order.void', 'order.refund', 'shift.view', 'shift.manage', 'offline.resolve',
                 'inventory.view', 'inventory.manage', 'purchasing.manage',
-                'report.view',
+                'report.view', 'customer.manage',
                 'restaurant.manage', 'kitchen.use',
             ],
         ],

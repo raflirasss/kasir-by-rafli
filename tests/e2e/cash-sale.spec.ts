@@ -658,3 +658,62 @@ test("reports: today's sales reconcile with payments and download as CSV", async
         /^laporan-harian-\d{8}-\d{8}\.csv$/,
     );
 });
+
+test('loyalty: a customer registered at the till earns points, then pays with them', async ({
+    page,
+}) => {
+    await signIn(page, 'demo@kasir.test');
+
+    // The owner switches the points programme on (Rp 10.000 = 1 point, 1 point = Rp 100).
+    await page.goto('/customers');
+    await page.getByText('Program poin aktif', { exact: true }).click();
+    await page.getByRole('button', { name: 'Simpan' }).click();
+    await expect(page.getByText('Program poin disimpan.')).toBeVisible();
+
+    // Croissant Butter 21.000 + PB1 2.100 = 23.100: 2 points on 21.000.
+    const phone = `0813${Date.now().toString().slice(-8)}`;
+    await page.goto('/pos');
+    await page.getByLabel('Cari produk').fill('KS-08');
+    await page.getByLabel('Cari produk').press('Enter');
+    await page.getByRole('button', { name: 'Pelanggan (poin)' }).click();
+    const picker = page.getByRole('dialog');
+    await picker.getByRole('button', { name: 'Daftar baru' }).click();
+    await picker.getByLabel('Nama', { exact: true }).fill('Sari Uji');
+    await picker.getByLabel('Nomor HP', { exact: true }).fill(phone);
+    await picker.getByText('Pelanggan setuju datanya disimpan').click();
+    await picker.getByRole('button', { name: 'Daftarkan' }).click();
+    await expect(page.getByText('Sari Uji')).toBeVisible();
+
+    await page.keyboard.press('F2');
+    let pay = page.getByRole('dialog');
+    await pay.getByRole('button', { name: 'Uang pas' }).click();
+    await pay.getByRole('button', { name: 'Terima pembayaran' }).click();
+    let receipt = page.locator('[data-test="loyalty-receipt"]');
+    await expect(receipt).toContainText('dapat 2 poin');
+    await expect(receipt).toContainText('saldo 2 poin');
+    await page.getByRole('button', { name: 'Transaksi baru' }).click();
+
+    // Next visit: found by phone number, pays Rp 200 with both points.
+    await page.getByLabel('Cari produk').fill('KS-08');
+    await page.getByLabel('Cari produk').press('Enter');
+    await page.getByRole('button', { name: 'Pelanggan (poin)' }).click();
+    await page.getByLabel('Cari pelanggan').fill(phone);
+    await page.getByRole('button', { name: /Sari Uji/ }).click();
+    await page.keyboard.press('F2');
+    pay = page.getByRole('dialog');
+    await pay.getByRole('button', { name: 'Semua' }).click();
+    await expect(pay.getByText(/sisa Rp 22\.900/)).toBeVisible();
+    await pay.getByRole('button', { name: 'Uang pas' }).click();
+    await pay.getByRole('button', { name: 'Terima pembayaran' }).click();
+    receipt = page.locator('[data-test="loyalty-receipt"]');
+    await expect(receipt).toContainText('pakai 2 poin (Rp 200)');
+    await expect(receipt).toContainText('saldo 2 poin');
+    await page.getByRole('button', { name: 'Transaksi baru' }).click();
+
+    // The ledger on the customer page shows all three movements.
+    await page.goto('/customers');
+    await page.getByRole('link', { name: 'Sari Uji' }).click();
+    await expect(page.locator('[data-test="points-balance"]')).toHaveText('2');
+    await expect(page.getByText('Poin dipakai')).toBeVisible();
+    await expect(page.getByText('Poin didapat')).toHaveCount(2);
+});

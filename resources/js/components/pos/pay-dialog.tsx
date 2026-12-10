@@ -1,4 +1,4 @@
-import { Banknote, CreditCard, Split } from 'lucide-react';
+import { Banknote, CreditCard, Gift, Split } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Field } from '@/components/form-field';
@@ -14,13 +14,15 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
-import { formatRupiah, quickCash } from '@/lib/money';
+import { formatNumber, formatRupiah, quickCash } from '@/lib/money';
 import { cn } from '@/lib/utils';
 
 export type Tender = {
     tendered: number;
     card_amount: number;
     card_reference: string | null;
+    /** Loyalty points used; their value comes off what is paid in money. */
+    points: number;
 };
 
 type Method = 'cash' | 'card' | 'split';
@@ -38,12 +40,15 @@ const methods: { value: Method; label: string; icon: typeof Banknote }[] = [
  */
 export function PayDialog({
     total,
+    points,
     processing,
     error,
     onPay,
     onClose,
 }: {
     total: number;
+    /** The customer's balance and what one point pays, when points can be used. */
+    points?: { balance: number; value: number } | null;
     processing: boolean;
     error?: string;
     onPay: (tender: Tender) => void;
@@ -53,18 +58,29 @@ export function PayDialog({
     const [tendered, setTendered] = useState<number | null>(null);
     const [split, setSplit] = useState<number | null>(null);
     const [reference, setReference] = useState('');
+    const [usePoints, setUsePoints] = useState<number | null>(null);
+
+    const maxPoints = points
+        ? Math.max(
+              0,
+              Math.min(points.balance, Math.floor(total / points.value)),
+          )
+        : 0;
+    const used = Math.min(Math.max(usePoints ?? 0, 0), maxPoints);
+    const pointsValue = points ? used * points.value : 0;
+    const due = total - pointsValue;
 
     const card =
-        method === 'card' ? total : method === 'split' ? (split ?? 0) : 0;
-    const cashDue = total - card;
+        method === 'card' ? due : method === 'split' ? (split ?? 0) : 0;
+    const cashDue = due - card;
     const cash = method === 'card' ? 0 : (tendered ?? 0);
     const change = cash - cashDue;
     const code = reference.trim();
     const valid =
         card >= 0 &&
-        card <= total &&
+        card <= due &&
         (card === 0 || /^[A-Za-z0-9-]+$/.test(code)) &&
-        (method !== 'split' || (card > 0 && card < total)) &&
+        (method !== 'split' || (card > 0 && card < due)) &&
         cash >= cashDue;
 
     const submit = (event: FormEvent) => {
@@ -75,6 +91,7 @@ export function PayDialog({
                 tendered: cash,
                 card_amount: card,
                 card_reference: card > 0 ? code : null,
+                points: used,
             });
         }
     };
@@ -98,7 +115,52 @@ export function PayDialog({
                         <p className="num font-display text-3xl font-bold">
                             {formatRupiah(total)}
                         </p>
+                        {pointsValue > 0 && (
+                            <p className="num text-sm font-semibold">
+                                Poin −{formatRupiah(pointsValue)} · sisa{' '}
+                                {formatRupiah(due)}
+                            </p>
+                        )}
                     </div>
+
+                    {points && maxPoints > 0 && (
+                        <Field
+                            label={`Pakai poin (saldo ${formatNumber(points.balance)})`}
+                            htmlFor="use-points"
+                            hint={`1 poin = ${formatRupiah(points.value)}. Paling banyak ${formatNumber(maxPoints)} poin.`}
+                        >
+                            <div className="flex gap-2">
+                                <Input
+                                    id="use-points"
+                                    type="number"
+                                    inputMode="numeric"
+                                    min={0}
+                                    max={maxPoints}
+                                    value={usePoints ?? ''}
+                                    onChange={(event) =>
+                                        setUsePoints(
+                                            event.target.value === ''
+                                                ? null
+                                                : Math.floor(
+                                                      Number(
+                                                          event.target.value,
+                                                      ),
+                                                  ),
+                                        )
+                                    }
+                                    className="num"
+                                />
+                                <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={() => setUsePoints(maxPoints)}
+                                >
+                                    <Gift />
+                                    Semua
+                                </Button>
+                            </div>
+                        </Field>
+                    )}
 
                     <div
                         role="radiogroup"

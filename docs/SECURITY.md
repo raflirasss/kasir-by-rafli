@@ -327,6 +327,27 @@ The first routes without an account. Threats and answers:
   (`report.exported`) and rate limited.
 - No customer personal data is in the reports.
 
+## 8f. Customer personal data — built (Phase 7, part 2)
+
+UU PDP No. 27/2022:
+
+- **Consent and purpose**: a customer is stored only after the cashier
+  ticks that the customer agreed, for the points programme; the time is
+  kept. Consent to promotions is separate and off by default.
+- **Minimal data**: name and phone; email optional. No address, birthday
+  or identity number.
+- **Access**: managers (`customer.manage`) see full records; the till sees
+  only a masked number and finds customers by the full number or a few name
+  matches, so the customer list cannot be browsed from the till.
+- **Rights**: correction (edit), access (JSON download), erasure (the
+  record is anonymised, not deleted, so sales and totals stay correct).
+- **Audit trail without personal data**: audit logs are permanent, so they
+  record the customer id, changed field names and point amounts, never the
+  name, phone or email; erasure therefore leaves nothing identifying.
+- Isolation: tenant column, composite foreign keys and RLS like other
+  tables; the ledger is append-only and customers cannot be deleted at the
+  database level.
+
 ## 9. Audit logging — built (Phase 1)
 
 - State-changing actions write an `audit_logs` row in the same transaction

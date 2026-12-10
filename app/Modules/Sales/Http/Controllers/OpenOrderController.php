@@ -5,6 +5,7 @@ namespace App\Modules\Sales\Http\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Branches\Models\Branch;
 use App\Modules\Branches\Support\BranchContext;
+use App\Modules\Customers\Support\Loyalty;
 use App\Modules\Restaurant\Actions\ConfirmQrOrder;
 use App\Modules\Restaurant\Models\KitchenTicket;
 use App\Modules\Restaurant\Support\ServiceDetails;
@@ -114,10 +115,15 @@ class OpenOrderController extends Controller
             'tendered' => ['required', 'integer', 'min:0', 'max:'.CheckoutRequest::MAX_TENDERED],
             'card_amount' => ['nullable', 'integer', 'min:0', 'max:'.CheckoutRequest::MAX_TENDERED],
             'card_reference' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-]+$/'],
-        ], [], ['tendered' => 'uang diterima', 'card_reference' => 'kode approval']);
+            'customer_id' => ['nullable', 'uuid'],
+            'points' => ['nullable', 'integer', 'min:0', 'max:10000000'],
+        ], [], ['tendered' => 'uang diterima', 'card_reference' => 'kode approval', 'points' => 'poin']);
 
         $reference = trim((string) ($data['card_reference'] ?? ''));
-        $paid = $settle->handle($order, $request->user(), $branch, (int) $data['tendered'], (int) ($data['card_amount'] ?? 0), $reference === '' ? null : strtoupper($reference));
+        $paid = $settle->handle(
+            $order, $request->user(), $branch, (int) $data['tendered'], (int) ($data['card_amount'] ?? 0), $reference === '' ? null : strtoupper($reference),
+            isset($data['customer_id']) ? strtolower((string) $data['customer_id']) : null, (int) ($data['points'] ?? 0),
+        );
         $payments = Payment::query()->where('order_id', $paid->id)->get();
 
         Inertia::flash('sale', [
@@ -130,6 +136,7 @@ class OpenOrderController extends Controller
             'replayed' => false,
             'queue_number' => $paid->queue_number,
             'table_name' => $paid->table_name,
+            'loyalty' => app(Loyalty::class)->receipt($paid),
         ]);
 
         return back();
