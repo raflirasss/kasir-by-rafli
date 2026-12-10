@@ -31,7 +31,6 @@ export default function Receipt({ order, business, width, autoprint }: Props) {
         return () => window.clearTimeout(timer);
     }, [autoprint]);
 
-    const payment = order.payments[0];
     const voided = order.status === 'voided';
 
     return (
@@ -130,19 +129,30 @@ export default function Receipt({ order, business, width, autoprint }: Props) {
                     right={formatNumber(order.grand_total)}
                     bold
                 />
-                {payment && (
-                    <>
+                {order.payments.map((payment) =>
+                    payment.method === 'card' ? (
                         <Line
-                            left="Tunai"
-                            right={formatNumber(
-                                payment.tendered ?? payment.amount,
-                            )}
+                            key={payment.id}
+                            left={`Kartu EDC ${payment.reference ?? ''}`}
+                            right={formatNumber(payment.amount)}
                         />
-                        <Line
-                            left="Kembali"
-                            right={formatNumber(payment.change)}
-                        />
-                    </>
+                    ) : (
+                        <div key={payment.id}>
+                            <Line
+                                left="Tunai"
+                                right={formatNumber(
+                                    payment.tendered ?? payment.amount,
+                                )}
+                            />
+                            <Line
+                                left="Kembali"
+                                right={formatNumber(payment.change)}
+                            />
+                        </div>
+                    ),
+                )}
+                {order.refund && (
+                    <p className="mt-1 text-center font-bold">*** REFUND ***</p>
                 )}
                 {order.items.some((item) => item.tax_inclusive) && (
                     <p className="mt-1">Harga sudah termasuk pajak.</p>

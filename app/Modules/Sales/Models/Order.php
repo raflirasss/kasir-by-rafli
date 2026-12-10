@@ -11,6 +11,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 use LogicException;
 
 /**
@@ -47,6 +48,7 @@ use LogicException;
  * @property CarbonImmutable|null $voided_at
  * @property string|null $void_reason
  * @property CarbonImmutable $created_at
+ * @property-read Refund|null $refund
  * @property-read Branch $branch
  * @property-read User $cashier
  * @property-read User|null $voidedBy
@@ -92,6 +94,14 @@ class Order extends Model
     protected static function booted(): void
     {
         static::deleting(fn () => throw new LogicException('Orders are never deleted; void them instead.'));
+    }
+
+    /**
+     * @return HasOne<Refund, $this>
+     */
+    public function refund(): HasOne
+    {
+        return $this->hasOne(Refund::class);
     }
 
     public function isVoided(): bool

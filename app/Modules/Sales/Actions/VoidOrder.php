@@ -12,13 +12,13 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
 /**
- * Cancel a cash sale while its shift is still open: the cash goes back to
- * the customer and a negative movement is added to the shift's ledger.
+ * Cancel a sale while its shift is still open: the cash part goes back to
+ * the customer as a negative movement in the shift's ledger; a card part must
+ * also be voided on the EDC terminal (the UI says so).
  *
  * Nothing is edited away: the order keeps its lines and totals and is marked
  * voided; the payment is marked refunded. After the shift is closed the money
- * has been counted, so a void is no longer possible; refunds against closed
- * shifts come with the payments phase.
+ * has been counted, so a void is no longer possible; use RefundOrder.
  */
 class VoidOrder
 {
@@ -50,17 +50,22 @@ class VoidOrder
             $locked->void_reason = $reason;
             $locked->save();
 
+            $cash = (int) Payment::query()->where('order_id', $locked->id)->where('status', 'paid')
+                ->where('method', Payment::CASH)->sum('amount');
+
             Payment::query()->where('order_id', $locked->id)->where('status', 'paid')
                 ->update(['status' => 'refunded', 'refunded_at' => $now]);
 
-            $movement = new CashMovement;
-            $movement->cash_session_id = $session->id;
-            $movement->type = 'void';
-            $movement->amount = -$locked->paid_total;
-            $movement->order_id = $locked->id;
-            $movement->reason = $reason;
-            $movement->user_id = $user->id;
-            $movement->save();
+            if ($cash > 0) {
+                $movement = new CashMovement;
+                $movement->cash_session_id = $session->id;
+                $movement->type = 'void';
+                $movement->amount = -$cash;
+                $movement->order_id = $locked->id;
+                $movement->reason = $reason;
+                $movement->user_id = $user->id;
+                $movement->save();
+            }
 
             $this->audit->record('order.voided', $locked, [
                 'name' => $locked->number,

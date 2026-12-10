@@ -43,8 +43,12 @@ type Session = {
     expected_amount: number | null;
     counted_amount: number | null;
     closing_note: string | null;
+    card_settlement_amount: number | null;
+    opened_by_me: boolean;
     sales: number;
     voids: number;
+    refunds: number;
+    card_sales: number;
     cash_in: number;
     cash_out: number;
     orders: number;
@@ -53,7 +57,7 @@ type Session = {
 
 type Movement = {
     id: string;
-    type: 'sale' | 'void' | 'cash_in' | 'cash_out';
+    type: 'sale' | 'void' | 'refund' | 'cash_in' | 'cash_out';
     amount: number;
     reason: string | null;
     order_id: string | null;
@@ -65,12 +69,13 @@ type Movement = {
 type Props = {
     session: Session;
     movements: Movement[];
-    can: { operate: boolean };
+    can: { operate: boolean; close: boolean };
 };
 
 const LABELS: Record<Movement['type'], string> = {
     sale: 'Penjualan',
     void: 'Pembatalan',
+    refund: 'Refund',
     cash_in: 'Kas masuk',
     cash_out: 'Kas keluar',
 };
@@ -163,7 +168,11 @@ function CloseDialog({
     session: Session;
     onClose: () => void;
 }) {
-    const form = useForm({ counted_amount: null as number | null, note: '' });
+    const form = useForm({
+        counted_amount: null as number | null,
+        card_settlement_amount: null as number | null,
+        note: '',
+    });
 
     const submit = (event: FormEvent) => {
         event.preventDefault();
@@ -175,8 +184,14 @@ function CloseDialog({
             <DialogContent className="sm:max-w-md">
                 <form onSubmit={submit} className="grid gap-5">
                     <DialogHeader>
-                        <DialogTitle>Tutup shift</DialogTitle>
+                        <DialogTitle>
+                            {session.opened_by_me
+                                ? 'Tutup shift'
+                                : `Tutup shift ${session.cashier}`}
+                        </DialogTitle>
                         <DialogDescription>
+                            {!session.opened_by_me &&
+                                'Shift ini milik kasir lain; penutupan dicatat atas nama Anda. '}
                             Hitung semua uang di laci lalu masukkan jumlahnya.
                             Selisih dengan catatan sistem akan disimpan, tidak
                             dikoreksi. Setelah ditutup, transaksi shift ini
@@ -196,6 +211,20 @@ function CloseDialog({
                             }
                             className="h-12 text-lg"
                             autoFocus
+                        />
+                    </Field>
+                    <Field
+                        label="Total kartu di settlement EDC (opsional)"
+                        htmlFor="card-settlement"
+                        error={form.errors.card_settlement_amount}
+                        hint={`Menurut sistem: ${formatRupiah(session.card_sales)}`}
+                    >
+                        <MoneyInput
+                            id="card-settlement"
+                            value={form.data.card_settlement_amount}
+                            onValueChange={(value) =>
+                                form.setData('card_settlement_amount', value)
+                            }
                         />
                     </Field>
                     <Field
@@ -308,6 +337,21 @@ export default function ShiftShow({ session, movements, can }: Props) {
                         </Button>
                     </div>
                 )}
+                {!can.operate && can.close && (
+                    <div className="flex flex-wrap items-center gap-3 rounded-md border-2 border-foreground bg-card px-4 py-3 text-sm">
+                        <p className="flex-1">
+                            Shift {session.cashier} masih terbuka. Tutup jika
+                            kasir sudah pulang: hitung laci lalu catat.
+                        </p>
+                        <Button
+                            variant="dark"
+                            onClick={() => setDialog('close')}
+                        >
+                            <Lock />
+                            Tutup shift kasir
+                        </Button>
+                    </div>
+                )}
 
                 <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
                     <Stat
@@ -326,6 +370,16 @@ export default function ShiftShow({ session, movements, can }: Props) {
                         label="Kas masuk / keluar"
                         value={`${formatRupiah(session.cash_in)} / ${formatSignedRupiah(session.cash_out)}`}
                     />
+                    <Stat
+                        label="Kartu (EDC)"
+                        value={formatRupiah(session.card_sales)}
+                    />
+                    {session.refunds !== 0 && (
+                        <Stat
+                            label="Refund tunai"
+                            value={formatSignedRupiah(session.refunds)}
+                        />
+                    )}
                 </div>
 
                 <Card>
@@ -353,6 +407,22 @@ export default function ShiftShow({ session, movements, can }: Props) {
                             <div className="flex justify-between border-t-2 border-dashed border-foreground/40 pt-2">
                                 <span className="font-semibold">Selisih</span>
                                 <Difference value={difference} />
+                            </div>
+                        )}
+                        {session.card_settlement_amount !== null && (
+                            <div className="flex justify-between border-t-2 border-dashed border-foreground/40 pt-2">
+                                <span>
+                                    Kartu: sistem{' '}
+                                    {formatRupiah(session.card_sales)} ·
+                                    settlement EDC
+                                </span>
+                                <span className="num font-semibold">
+                                    {formatRupiah(
+                                        session.card_settlement_amount,
+                                    )}
+                                    {session.card_settlement_amount !==
+                                        session.card_sales && ' (selisih)'}
+                                </span>
                             </div>
                         )}
                         {session.closing_note && (

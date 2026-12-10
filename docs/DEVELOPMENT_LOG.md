@@ -6,6 +6,43 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Phase 3 without QRIS
+
+The owner decided QRIS will be added once they have registered with a QRIS
+provider. Built now: EDC card payments, split payments, refunds, card
+reconciliation per shift, and managers closing abandoned shifts.
+
+### Decisions
+
+1. **EDC is recorded, not integrated.** The terminal is standalone; the
+   cashier types the approval code from the slip. The row says so
+   (`confirmed_via = edc_slip`) and the database refuses a card payment
+   without a reference or with cash-only fields. No column for card numbers.
+2. **Only the cash part is drawer money.** Sale, void and refund movements
+   carry the cash portion only; card totals are reconciled separately against
+   the terminal's settlement.
+3. **Void vs refund.** Open shift → void (the sale is undone). Closed shift →
+   refund (the sale stays `completed`, payment `refunded`). The cash comes
+   out of the refunder's own open drawer so every rupiah stays in some
+   shift's ledger; if their drawer doesn't hold enough, the refund is refused.
+4. **Full refunds only** for now, one per order (unique constraint).
+5. **`shift.manage`** lets a manager close someone else's shift; the audit
+   entry records whose shift it was.
+
+### Problems found
+
+- One Phase 2 test asserted that the owner could not close a cashier's
+  shift. That rule changed on purpose; the test now checks that another
+  cashier still cannot, and that the owner can, with the audit trail.
+
+### Verification
+
+Pest 236 passed, PHPStan 0, TS/lint/build pass, Playwright 3/3. Browser:
+sale, closing a shift through the dialog (first time in the browser), new
+shift, refund of the earlier sale.
+
+---
+
 ## 2026-12-10 — Phase 2: Core POS, second part (Phase 2 closed)
 
 The user asked to continue through every phase without stopping unless

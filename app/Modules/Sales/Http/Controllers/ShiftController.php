@@ -93,11 +93,16 @@ class ShiftController extends Controller
                     : $session->expected_amount,
                 'counted_amount' => $session->counted_amount,
                 'closing_note' => $session->closing_note,
+                'card_settlement_amount' => $session->card_settlement_amount,
+                'opened_by_me' => $session->opened_by_user_id === $request->user()?->id,
                 'voided_orders' => Order::query()->where('cash_session_id', $session->id)->where('status', Order::STATUS_VOIDED)->count(),
                 ...$session->summary(),
             ],
             'movements' => $movements,
-            'can' => ['operate' => $session->isOpen() && Gate::allows('operate', $session)],
+            'can' => [
+                'operate' => $session->isOpen() && Gate::allows('operate', $session),
+                'close' => $session->isOpen() && Gate::allows('close', $session),
+            ],
         ]);
     }
 
@@ -147,9 +152,10 @@ class ShiftController extends Controller
 
     public function close(Request $request, CashSession $session, CloseCashSession $close): RedirectResponse
     {
-        Gate::authorize('operate', $session);
+        Gate::authorize('close', $session);
 
         $request->validate([
+            'card_settlement_amount' => ['nullable', 'integer', 'min:0', 'max:'.CheckoutRequest::MAX_TENDERED * 10],
             'counted_amount' => ['required', 'integer', 'min:0', 'max:'.CheckoutRequest::MAX_TENDERED * 10],
             'note' => ['nullable', 'string', 'max:500'],
         ], attributes: ['counted_amount' => 'uang dihitung', 'note' => 'catatan']);
@@ -158,7 +164,13 @@ class ShiftController extends Controller
         abort_if($user === null, 403);
 
         $note = trim($request->string('note')->toString());
-        $close->handle($session, $user, $request->integer('counted_amount'), $note === '' ? null : $note);
+        $close->handle(
+            $session,
+            $user,
+            $request->integer('counted_amount'),
+            $note === '' ? null : $note,
+            $request->filled('card_settlement_amount') ? $request->integer('card_settlement_amount') : null,
+        );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => 'Shift ditutup.']);
 

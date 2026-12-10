@@ -4,7 +4,7 @@ The platform is built in eight phases. A phase is finished only when its exit
 criteria are met and its tests are green; the next major phase does not start
 while critical tests of the current one fail.
 
-**Current position: Phases 1 and 2 complete (2026-12-10). Phase 3 (payments) is next; the items Phase 2 did not cover are listed under "Carried forward".**
+**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) is next.**
 
 ## Phase summary
 
@@ -199,6 +199,42 @@ Exit criteria: payments become `paid` only via verified webhook or server-side
 status query; tests for invalid signature, duplicate webhook, wrong amount,
 wrong reference, expiry and refund; provider sandbox verified with real
 sandbox credentials supplied by the owner (none are invented).
+
+### Built without a provider (2026-12-10)
+
+The owner decided QRIS waits until they have registered with a QRIS
+provider. Everything that needs no provider was built:
+
+- [x] Card payments on a standalone EDC terminal: the cashier records the
+      approval code from the slip; stored as `method = card`,
+      `confirmed_via = edc_slip` (database check constraints), no PAN/CVV
+      column exists
+- [x] Split payment: part card, rest cash; only the cash part enters the
+      drawer ledger; change is computed on the cash part
+- [x] Void of a split sale returns only the cash part from the drawer and
+      tells the user to void the card part on the terminal
+- [x] Refund workflow (`order.refund`): full refund of a sale whose shift is
+      closed; cash paid out of the refunder's own open shift (refused if the
+      drawer does not hold enough), card part recorded with the terminal's
+      refund code; `refunds` table append-only, one per order; order stays
+      `completed`, payment status becomes `refunded`; refunded sales leave
+      the revenue total and have their own filter
+- [x] Shift reconciliation for cards: card total per shift, and the EDC
+      settlement total can be entered at closing and is shown next to it
+- [x] `shift.manage`: a manager closes a shift a cashier left open; the
+      audit entry names whose shift it was
+
+Checks: Pest 236 passed (1567 assertions), PHPStan 0, TypeScript/lint/build
+pass, Playwright 3/3 (adds split payment). Browser: cash sale, closing a
+shift through its dialog with an EDC settlement value, opening a new shift,
+refunding the earlier sale from it.
+
+### Not built (waiting for the provider)
+
+- Payment gateway abstraction, QRIS driver, webhook endpoint, signature
+  verification, payment events, expiry, status query, provider refunds.
+  Requirements for that work are fixed in SECURITY.md §7 and stay in force.
+- Partial refunds (per line or amount) and refunds across branches.
 
 ## Phase 4 — Offline
 

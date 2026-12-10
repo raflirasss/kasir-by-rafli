@@ -23,4 +23,5 @@ Route::middleware(['auth', 'verified', 'tenant'])->group(function () {
     Route::get('orders/{order}', [OrderController::class, 'show'])->name('orders.show')->whereUuid('order');
     Route::get('orders/{order}/receipt', [OrderController::class, 'receipt'])->name('orders.receipt')->whereUuid('order');
     Route::post('orders/{order}/void', [OrderController::class, 'void'])->name('orders.void')->whereUuid('order');
+    Route::post('orders/{order}/refund', [OrderController::class, 'refund'])->name('orders.refund')->whereUuid('order');
 });

@@ -48,6 +48,7 @@ final class AuditLogger
         'shift.cash_out' => 'Kas keluar',
         'shift.closed' => 'Shift ditutup',
         'order.voided' => 'Transaksi dibatalkan',
+        'order.refunded' => 'Transaksi di-refund',
         'cart.discarded' => 'Keranjang ditahan dihapus',
         'modifier_group.created' => 'Grup pilihan ditambahkan',
         'modifier_group.updated' => 'Grup pilihan diperbarui',

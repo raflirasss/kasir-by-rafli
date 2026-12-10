@@ -35,9 +35,19 @@ type Props = {
     branches: { id: string; name: string }[];
 };
 
-export function StatusBadge({ status }: { status: string }) {
-    return status === 'voided' ? (
-        <Badge variant="destructive">Dibatalkan</Badge>
+export function StatusBadge({
+    status,
+    paymentStatus,
+}: {
+    status: string;
+    paymentStatus?: string;
+}) {
+    if (status === 'voided') {
+        return <Badge variant="destructive">Dibatalkan</Badge>;
+    }
+
+    return paymentStatus === 'refunded' ? (
+        <Badge variant="destructive">Refund</Badge>
     ) : (
         <Badge variant="secondary">Selesai</Badge>
     );
@@ -112,6 +122,7 @@ export default function OrdersIndex({
                         <option value="">Semua status</option>
                         <option value="completed">Selesai</option>
                         <option value="voided">Dibatalkan</option>
+                        <option value="refunded">Refund</option>
                     </NativeSelect>
                     {branches.length > 1 ? (
                         <NativeSelect
@@ -220,11 +231,16 @@ export default function OrdersIndex({
                                         <td className="px-4 py-2.5">
                                             <StatusBadge
                                                 status={order.status}
+                                                paymentStatus={
+                                                    order.payment_status
+                                                }
                                             />
                                         </td>
                                         <td
                                             className={`num px-4 py-2.5 text-right font-semibold whitespace-nowrap ${
-                                                order.status === 'voided'
+                                                order.status === 'voided' ||
+                                                order.payment_status ===
+                                                    'refunded'
                                                     ? 'text-muted-foreground line-through'
                                                     : ''
                                             }`}

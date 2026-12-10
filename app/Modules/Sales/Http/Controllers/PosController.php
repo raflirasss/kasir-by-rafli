@@ -16,6 +16,7 @@ use App\Modules\Sales\Actions\Checkout;
 use App\Modules\Sales\Http\Requests\CheckoutRequest;
 use App\Modules\Sales\Models\CashSession;
 use App\Modules\Sales\Models\HeldCart;
+use App\Modules\Sales\Models\Payment;
 use App\Modules\Sales\Support\CartPricer;
 use App\Modules\Sales\Support\LocalTime;
 use Carbon\CarbonImmutable;
@@ -71,11 +72,14 @@ class PosController extends Controller
 
         ['order' => $order, 'replayed' => $replayed] = $checkout->handle($user, $branch, $request->payload());
 
+        $payments = Payment::query()->where('order_id', $order->id)->get();
+
         Inertia::flash('sale', [
             'id' => $order->id,
             'number' => $order->number,
             'grand_total' => $order->grand_total,
-            'tendered' => $order->paid_total + $order->change_amount,
+            'tendered' => (int) $payments->where('method', Payment::CASH)->sum('tendered'),
+            'card' => (int) $payments->where('method', Payment::CARD)->sum('amount'),
             'change' => $order->change_amount,
             'replayed' => $replayed,
         ]);

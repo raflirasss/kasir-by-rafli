@@ -100,9 +100,17 @@ final class PermissionCatalog
                     'label' => 'Batalkan transaksi',
                     'description' => 'Membatalkan transaksi selama shift-nya masih terbuka. Alasan wajib diisi.',
                 ],
+                'order.refund' => [
+                    'label' => 'Refund transaksi',
+                    'description' => 'Mengembalikan uang transaksi yang shift-nya sudah ditutup. Uang tunai keluar dari shift Anda yang sedang buka.',
+                ],
                 'shift.view' => [
                     'label' => 'Lihat semua shift',
                     'description' => 'Melihat shift semua kasir, termasuk selisih kas saat tutup.',
+                ],
+                'shift.manage' => [
+                    'label' => 'Tutup shift kasir lain',
+                    'description' => 'Menutup shift yang ditinggal kasir lain dengan menghitung laci.',
                 ],
             ],
         ],
@@ -142,7 +150,7 @@ final class PermissionCatalog
             'grants_all' => false,
             'permissions' => [
                 'branch.view', 'member.view', 'member.invite', 'role.view', 'audit.view',
-                'catalog.view', 'catalog.manage', 'pos.use', 'discount.apply', 'order.view', 'order.void', 'shift.view',
+                'catalog.view', 'catalog.manage', 'pos.use', 'discount.apply', 'order.view', 'order.void', 'order.refund', 'shift.view', 'shift.manage',
             ],
         ],
         'cashier' => [

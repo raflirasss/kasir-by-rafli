@@ -172,3 +172,35 @@ test('modifiers, hold and resume, and a discount at the till', async ({
     await expect(page.getByText('Diskon Member')).toBeVisible();
     await expect(page.getByText('Rp 28.710').first()).toBeVisible();
 });
+
+test('split payment: part on the EDC card, the rest in cash', async ({
+    page,
+}) => {
+    // The owner's shift at Pusat is still open from the previous test.
+    await signIn(page, 'demo@kasir.test');
+    await page.goto('/pos');
+
+    // Croissant Butter 21.000 + PB1 2.100 = 23.100.
+    await page.getByLabel('Cari produk').fill('KS-08');
+    await page.getByLabel('Cari produk').press('Enter');
+    await page.keyboard.press('F2');
+
+    const pay = page.getByRole('dialog');
+    await pay.getByRole('radio', { name: 'Campur' }).click();
+    await pay.getByLabel('Dibayar dengan kartu').fill('20000');
+    await pay.getByLabel('Kode approval EDC').fill('AB12');
+    await pay.getByLabel('Uang diterima').fill('5000');
+    await expect(pay.getByText('Rp 1.900')).toBeVisible();
+    await pay.getByRole('button', { name: 'Terima pembayaran' }).click();
+
+    const done = page.getByRole('dialog');
+    await expect(done.getByText('Transaksi berhasil')).toBeVisible();
+    await expect(done.getByText(/Kartu Rp 20\.000/)).toBeVisible();
+    await done.getByRole('button', { name: 'Transaksi baru' }).click();
+
+    // The card total shows on the shift for the EDC settlement check.
+    await page.getByRole('link', { name: 'Kas & tutup shift' }).click();
+    await expect(page.getByText('Kartu (EDC)').locator('..')).toContainText(
+        'Rp 20.000',
+    );
+});

@@ -25,6 +25,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property CarbonImmutable|null $closed_at
  * @property int|null $expected_amount
  * @property int|null $counted_amount
+ * @property int|null $card_settlement_amount
  * @property string|null $closing_note
  * @property-read Branch $branch
  * @property-read User $openedBy
@@ -45,6 +46,7 @@ class CashSession extends Model
             'opening_amount' => 'integer',
             'expected_amount' => 'integer',
             'counted_amount' => 'integer',
+            'card_settlement_amount' => 'integer',
         ];
     }
 
@@ -77,12 +79,22 @@ class CashSession extends Model
 
         $total = fn (string $type): int => (int) ($totals->get($type)?->getAttribute('total') ?? 0);
 
+        $orderIds = Order::query()->where('cash_session_id', $this->id)->select('id');
+
         return [
             'sales' => $total('sale'),
             'voids' => $total('void'),
+            'refunds' => $total('refund'),
             'cash_in' => $total('cash_in'),
             'cash_out' => $total('cash_out'),
-            'orders' => (int) ($totals->get('sale')?->getAttribute('count') ?? 0),
+            'orders' => Order::query()->where('cash_session_id', $this->id)->count(),
+            // Card payments still standing (voided ones are refunded), to
+            // compare with the EDC terminal's settlement.
+            'card_sales' => (int) Payment::query()
+                ->whereIn('order_id', $orderIds)
+                ->where('method', Payment::CARD)
+                ->where('status', 'paid')
+                ->sum('amount'),
         ];
     }
 

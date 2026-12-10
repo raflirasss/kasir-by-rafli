@@ -21,6 +21,8 @@ import { Field } from '@/components/form-field';
 import { MoneyInput } from '@/components/money-input';
 import { HeldCartsDialog, HoldDialog } from '@/components/pos/held-carts';
 import type { HeldCart, HeldItem } from '@/components/pos/held-carts';
+import { PayDialog } from '@/components/pos/pay-dialog';
+import type { Tender } from '@/components/pos/pay-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -41,15 +43,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { firstError } from '@/lib/errors';
-import {
-    formatNumber,
-    formatRupiah,
-    quickCash,
-    quote,
-    uuid,
-} from '@/lib/money';
+import { formatNumber, formatRupiah, quote, uuid } from '@/lib/money';
 import type { DiscountRule } from '@/lib/money';
-import { cn } from '@/lib/utils';
 import { pos } from '@/routes';
 import { receipt } from '@/routes/orders';
 import { checkout } from '@/routes/pos';
@@ -116,6 +111,7 @@ type Sale = {
     number: string;
     grand_total: number;
     tendered: number;
+    card: number;
     change: number;
     replayed: boolean;
 };
@@ -451,122 +447,6 @@ function ProductPicker({
     );
 }
 
-function PayDialog({
-    total,
-    processing,
-    error,
-    onPay,
-    onClose,
-}: {
-    total: number;
-    processing: boolean;
-    error?: string;
-    onPay: (tendered: number) => void;
-    onClose: () => void;
-}) {
-    const [tendered, setTendered] = useState<number | null>(null);
-    const amount = tendered ?? 0;
-    const change = amount - total;
-
-    const submit = (event: FormEvent) => {
-        event.preventDefault();
-
-        if (amount >= total) {
-            onPay(amount);
-        }
-    };
-
-    return (
-        <Dialog open onOpenChange={(open) => !open && !processing && onClose()}>
-            <DialogContent className="sm:max-w-md">
-                <form onSubmit={submit} className="grid gap-5">
-                    <DialogHeader>
-                        <DialogTitle>Bayar tunai</DialogTitle>
-                        <DialogDescription>
-                            Masukkan uang yang diterima dari pelanggan.
-                        </DialogDescription>
-                    </DialogHeader>
-
-                    <div className="rounded-md border-2 border-foreground bg-sun px-4 py-3 text-ink">
-                        <p className="text-xs font-semibold tracking-wide uppercase">
-                            Total
-                        </p>
-                        <p className="num font-display text-3xl font-bold">
-                            {formatRupiah(total)}
-                        </p>
-                    </div>
-
-                    <Field label="Uang diterima" htmlFor="tendered">
-                        <MoneyInput
-                            id="tendered"
-                            value={tendered}
-                            onValueChange={setTendered}
-                            className="h-12 text-lg"
-                            autoFocus
-                        />
-                    </Field>
-
-                    <div className="grid grid-cols-2 gap-2">
-                        {quickCash(total).map((option) => (
-                            <Button
-                                key={option}
-                                type="button"
-                                variant="outline"
-                                className="num"
-                                onClick={() => setTendered(option)}
-                            >
-                                {option === total
-                                    ? 'Uang pas'
-                                    : formatRupiah(option)}
-                            </Button>
-                        ))}
-                    </div>
-
-                    <div className="flex items-baseline justify-between border-t-2 border-dashed border-foreground/40 pt-3">
-                        <span className="font-semibold">Kembalian</span>
-                        <span
-                            className={cn(
-                                'num font-display text-2xl font-bold',
-                                change < 0 && 'text-muted-foreground',
-                            )}
-                        >
-                            {change < 0 ? '—' : formatRupiah(change)}
-                        </span>
-                    </div>
-
-                    {error && (
-                        <p
-                            role="alert"
-                            className="rounded-md border-2 border-foreground bg-coral px-3 py-2 text-sm font-medium text-ink"
-                        >
-                            {error}
-                        </p>
-                    )}
-
-                    <DialogFooter>
-                        <Button
-                            type="button"
-                            variant="outline"
-                            onClick={onClose}
-                            disabled={processing}
-                        >
-                            Kembali
-                        </Button>
-                        <Button
-                            type="submit"
-                            variant="dark"
-                            disabled={processing || amount < total}
-                        >
-                            {processing ? <Spinner /> : <Banknote />}
-                            Terima pembayaran
-                        </Button>
-                    </DialogFooter>
-                </form>
-            </DialogContent>
-        </Dialog>
-    );
-}
-
 function SaleDoneDialog({
     sale,
     onClose,
@@ -603,8 +483,10 @@ function SaleDoneDialog({
                         {formatRupiah(sale.change)}
                     </p>
                     <p className="num mt-1 text-sm">
-                        Total {formatRupiah(sale.grand_total)} · Diterima{' '}
-                        {formatRupiah(sale.tendered)}
+                        Total {formatRupiah(sale.grand_total)}
+                        {sale.card > 0 && ` · Kartu ${formatRupiah(sale.card)}`}
+                        {sale.tendered > 0 &&
+                            ` · Tunai ${formatRupiah(sale.tendered)}`}
                     </p>
                 </div>
                 <DialogFooter className="sm:justify-center">
@@ -822,7 +704,7 @@ function Register({
         });
     }, [cart.load]);
 
-    const pay = (tendered: number) => {
+    const pay = (tender: Tender) => {
         router.post(
             checkout.url(),
             {
@@ -834,7 +716,7 @@ function Register({
                     modifier_option_ids: line.modifierIds,
                 })),
                 discount_id: discountId,
-                tendered,
+                ...tender,
                 expected_total: total,
             },
             {
@@ -1235,7 +1117,7 @@ function Register({
                             }}
                         >
                             <Banknote />
-                            Bayar tunai
+                            Bayar
                             <kbd className="ml-auto rounded border border-current px-1.5 text-xs">
                                 F2
                             </kbd>

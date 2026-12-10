@@ -38,6 +38,8 @@ class CheckoutRequest extends FormRequest
             'items.*.modifier_option_ids.*' => ['uuid'],
             'discount_id' => ['nullable', 'uuid'],
             'tendered' => ['required', 'integer', 'min:0', 'max:'.self::MAX_TENDERED],
+            'card_amount' => ['nullable', 'integer', 'min:0', 'max:'.(CatalogRules::MAX_PRICE * 10)],
+            'card_reference' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-]+$/'],
             'expected_total' => ['required', 'integer', 'min:0', 'max:'.(CatalogRules::MAX_PRICE * 10)],
         ];
     }
@@ -52,11 +54,13 @@ class CheckoutRequest extends FormRequest
             'items.*.quantity' => 'jumlah',
             'items.*.note' => 'catatan',
             'tendered' => 'uang diterima',
+            'card_amount' => 'jumlah kartu',
+            'card_reference' => 'kode approval',
         ];
     }
 
     /**
-     * @return array{client_uuid: string, expected_total: int, tendered: int, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}
+     * @return array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}
      */
     public function payload(): array
     {
@@ -66,6 +70,8 @@ class CheckoutRequest extends FormRequest
             'client_uuid' => $this->string('client_uuid')->lower()->toString(),
             'expected_total' => $this->integer('expected_total'),
             'tendered' => $this->integer('tendered'),
+            'card_amount' => $this->integer('card_amount'),
+            'card_reference' => $this->filled('card_reference') ? strtoupper($this->string('card_reference')->trim()->toString()) : null,
             'discount_id' => $this->filled('discount_id') ? $this->string('discount_id')->lower()->toString() : null,
             'items' => $items,
         ];

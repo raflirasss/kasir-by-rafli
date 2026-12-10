@@ -241,6 +241,18 @@ Not yet built from the Part B catalog/POS design: bundles, units, barcodes as
 a separate table (barcode is a column on the variant for now),
 `payment_events`, `refunds`, `receipts`, `devices`.
 
+## Part A3 — Phase 3 schema (built, no provider)
+
+Migrations `2026_12_12_000001` and `…000002`.
+
+| Table / column                         | Notes                                                                                                                             |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `payments.method`                      | `cash` or `card`; check: cash ⇒ `confirmed_via = cashier`; card ⇒ `confirmed_via = edc_slip`, `reference` set, no tendered/change |
+| `payments.reference`                   | EDC approval code (letters, digits, dashes); no PAN/CVV column                                                                    |
+| `refunds`                              | order, branch, shift that paid the cash, amount = cash + card, card refund code, reason, user; one per order; append-only RLS     |
+| `cash_movements.type`                  | adds `refund` (negative)                                                                                                          |
+| `cash_sessions.card_settlement_amount` | card total read from the EDC settlement at closing                                                                                |
+
 ## Part B — Later phases (conceptual, reviewed, not yet migrated)
 
 All tables below carry `id`, `tenant_id`, timestamps, and RLS unless noted.

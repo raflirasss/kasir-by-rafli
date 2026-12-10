@@ -1,6 +1,7 @@
 <?php
 
 use App\Models\User;
+use App\Modules\Audit\Models\AuditLog;
 use App\Modules\Sales\Models\CashSession;
 
 beforeEach(function () {
@@ -77,18 +78,32 @@ test('a cash movement needs a reason', function () {
         ->assertSessionHasErrors('reason');
 });
 
-test('only the cashier who opened a shift can operate it', function () {
+test('only the cashier who opened a shift can move cash; closing also needs shift.manage', function () {
     $cashier = $this->business->addMember('cashier');
+    $colleague = $this->business->addMember('cashier');
     openShift($cashier, $this->business);
     $shift = shiftOf($this->business, $cashier);
 
-    actingInBusiness($this->owner, $this->business)
+    actingInBusiness($colleague, $this->business)
         ->post(route('shifts.close', $shift), ['counted_amount' => 0])
         ->assertForbidden();
 
     actingInBusiness($this->owner, $this->business)
         ->post(route('shifts.movements.store', $shift), ['type' => 'cash_out', 'amount' => 1, 'reason' => 'Ambil'])
         ->assertForbidden();
+
+    // The owner (shift.manage) closes the abandoned drawer; the audit says so.
+    actingInBusiness($this->owner, $this->business)
+        ->post(route('shifts.close', $shift), ['counted_amount' => 100_000, 'card_settlement_amount' => 0])
+        ->assertSessionHasNoErrors();
+
+    tenancy()->runAs($this->business->tenant, function () use ($shift, $cashier) {
+        $closed = $shift->fresh();
+        expect($closed?->closed_by_user_id)->toBe($this->owner->id)
+            ->and($closed?->card_settlement_amount)->toBe(0)
+            ->and(AuditLog::query()->where('event', 'shift.closed')->latest('id')->first()?->getAttribute('properties')['closed_for'] ?? null)
+            ->toBe($cashier->id);
+    });
 });
 
 test('cashiers see only their own shifts and not the expected cash while open', function () {

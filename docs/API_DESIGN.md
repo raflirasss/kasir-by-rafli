@@ -144,6 +144,7 @@ expire.
 | GET               | `/orders/{order}`                  | Order detail                                      | `order.view` + branch access               |
 | GET               | `/orders/{order}/receipt`          | Printable receipt (`?width=80`, `?print=1`)       | `order.view` + branch access               |
 | POST              | `/orders/{order}/void`             | Void with reason while the shift is open          | `order.void` + branch access               |
+| POST              | `/orders/{order}/refund`           | Full refund after the shift closed                | `order.refund` + branch access             |
 
 Checkout body: `client_uuid` (generated per cart), `items[]` (`variant_id`,
 `quantity`, `note`, `modifier_option_ids[]`), optional `discount_id` (needs
@@ -165,7 +166,14 @@ tokens (Sanctum) follows with offline sync: same checkout body plus modifier
 option ids, discount references and customer; hold/resume endpoints arrive
 with that feature.
 
-### 4.2 Payments — PLANNED (Phase 3)
+### 4.2 Payments — partly built
+
+Built (Inertia, see §3a): checkout accepts `card_amount` and
+`card_reference` next to `tendered` (cash), and `POST /orders/{order}/refund`
+(`reason`, `card_reference` for the card part; needs `order.refund`).
+`POST /shifts/{session}/close` accepts `card_settlement_amount`.
+
+Planned for QRIS (not built):
 
 - `POST /api/v1/orders/{order}/payments` — body: `method`, `amount`. Cash is
   recorded immediately. QRIS/e-wallet/transfer create a `pending` payment at

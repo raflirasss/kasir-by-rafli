@@ -41,7 +41,7 @@ class Checkout
     ) {}
 
     /**
-     * @param  array{client_uuid: string, expected_total: int, tendered: int, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
+     * @param  array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
      * @return array{order: Order, replayed: bool}
      */
     public function handle(User $cashier, Branch $branch, array $data): array
@@ -78,7 +78,7 @@ class Checkout
     }
 
     /**
-     * @param  array{client_uuid: string, expected_total: int, tendered: int, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
+     * @param  array{client_uuid: string, expected_total: int, tendered: int, card_amount: int, card_reference: string|null, discount_id: string|null, items: list<array{variant_id: string, quantity: int, note: string|null, modifier_option_ids: list<string>}>}  $data
      */
     private function create(User $cashier, Branch $branch, array $data): Order
     {
@@ -114,11 +114,28 @@ class Checkout
             ]);
         }
 
-        if ($data['tendered'] < $grandTotal) {
+        // Split: a card part (EDC) and the rest in cash.
+        $card = $data['card_amount'];
+
+        if ($card > $grandTotal) {
+            throw ValidationException::withMessages(['card_amount' => 'Jumlah kartu melebihi total.']);
+        }
+
+        if ($card > 0 && $data['card_reference'] === null) {
+            throw ValidationException::withMessages(['card_reference' => 'Isi kode approval dari struk EDC.']);
+        }
+
+        $cashDue = $grandTotal - $card;
+
+        if ($data['tendered'] < $cashDue) {
             throw ValidationException::withMessages(['tendered' => 'Uang yang diterima kurang dari total.']);
         }
 
-        $change = $data['tendered'] - $grandTotal;
+        if ($cashDue === 0 && $data['tendered'] > 0) {
+            throw ValidationException::withMessages(['tendered' => 'Seluruh total dibayar dengan kartu; uang tunai tidak perlu diisi.']);
+        }
+
+        $change = $data['tendered'] - $cashDue;
         $now = CarbonImmutable::now();
         $businessDate = OrderNumbers::businessDate($branch, $this->context->requireTenant(), $now);
 
@@ -163,26 +180,42 @@ class Checkout
             }
         }
 
-        $payment = new Payment;
-        $payment->order_id = $order->id;
-        $payment->method = 'cash';
-        $payment->status = 'paid';
-        $payment->amount = $grandTotal;
-        $payment->tendered = $data['tendered'];
-        $payment->change_amount = $change;
-        $payment->confirmed_via = 'cashier';
-        $payment->received_by_user_id = $cashier->id;
-        $payment->paid_at = $now;
-        $payment->save();
+        if ($card > 0) {
+            // Recorded from the EDC slip; the terminal is not connected.
+            $payment = new Payment;
+            $payment->order_id = $order->id;
+            $payment->method = Payment::CARD;
+            $payment->status = 'paid';
+            $payment->amount = $card;
+            $payment->reference = $data['card_reference'];
+            $payment->confirmed_via = 'edc_slip';
+            $payment->received_by_user_id = $cashier->id;
+            $payment->paid_at = $now;
+            $payment->save();
+        }
 
-        // Net cash into the drawer: what was handed over minus the change.
-        $movement = new CashMovement;
-        $movement->cash_session_id = $session->id;
-        $movement->type = 'sale';
-        $movement->amount = $grandTotal;
-        $movement->order_id = $order->id;
-        $movement->user_id = $cashier->id;
-        $movement->save();
+        if ($cashDue > 0) {
+            $payment = new Payment;
+            $payment->order_id = $order->id;
+            $payment->method = Payment::CASH;
+            $payment->status = 'paid';
+            $payment->amount = $cashDue;
+            $payment->tendered = $data['tendered'];
+            $payment->change_amount = $change;
+            $payment->confirmed_via = 'cashier';
+            $payment->received_by_user_id = $cashier->id;
+            $payment->paid_at = $now;
+            $payment->save();
+
+            // Net cash into the drawer: what was handed over minus the change.
+            $movement = new CashMovement;
+            $movement->cash_session_id = $session->id;
+            $movement->type = 'sale';
+            $movement->amount = $cashDue;
+            $movement->order_id = $order->id;
+            $movement->user_id = $cashier->id;
+            $movement->save();
+        }
 
         return $order;
     }

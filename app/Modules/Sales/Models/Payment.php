@@ -9,9 +9,15 @@ use Illuminate\Database\Eloquent\Model;
 use LogicException;
 
 /**
- * Money received for an order. Phase 2 only knows cash, confirmed by the
- * cashier who holds it. Non-cash methods (Phase 3) must be confirmed by the
- * payment provider; there is deliberately no way to mark them paid by hand.
+ * Money received for an order.
+ *
+ *  - cash: confirmed by the cashier who holds it (`confirmed_via = cashier`)
+ *  - card: paid on a standalone EDC terminal; the cashier records the
+ *    approval code from the slip (`confirmed_via = edc_slip`). No card
+ *    number is stored.
+ *
+ * Online methods such as QRIS will only ever be marked paid by the payment
+ * provider (verified webhook or status query), never by a button.
  *
  * @property string $id
  * @property string $tenant_id
@@ -22,6 +28,7 @@ use LogicException;
  * @property int|null $tendered
  * @property int $change_amount
  * @property string $confirmed_via
+ * @property string|null $reference EDC approval code
  * @property string $received_by_user_id
  * @property CarbonImmutable|null $paid_at
  * @property CarbonImmutable|null $refunded_at
@@ -29,6 +36,10 @@ use LogicException;
 class Payment extends Model
 {
     use BelongsToTenant, HasUuids;
+
+    public const CASH = 'cash';
+
+    public const CARD = 'card';
 
     /**
      * @return array<string, string>

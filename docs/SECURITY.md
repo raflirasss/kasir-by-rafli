@@ -185,7 +185,12 @@ separate process with the database cache store to keep it that way.
 - No credentials are invented for integrations; required variables are
   documented when each integration is built.
 
-## 7. Payment security — planned (Phase 3)
+## 7. Payment security — EDC, split and refunds built; QRIS planned
+
+Built: points 6–10 below (cash and EDC only). QRIS and any other online
+method (points 1–5) are not built yet: the owner will register with a
+provider first. Until then the database accepts only `cash`/`cashier` and
+`card`/`edc_slip` payments.
 
 1. A payment becomes `paid` only from a **verified provider webhook** or a
    **server-side status query** to the provider. A frontend action can never
@@ -269,8 +274,9 @@ professional must review the product before launch.
 | Non-deletable financial rows; append-only lines and cash ledger (RLS) | built (Phase 2)     |
 | Void with permission, reason and audit entry                          | built (Phase 2)     |
 | Sanctum device tokens                                                 | planned (Phase 2/4) |
-| Payment gateway security (webhooks, idempotency, validation)          | planned (Phase 3)   |
-| Encrypted provider credentials                                        | planned (Phase 3)   |
+| EDC recorded from slip, split payments, refunds with permission       | built (Phase 3)     |
+| Payment gateway security (webhooks, idempotency, validation)          | planned (QRIS)      |
+| Encrypted provider credentials                                        | planned (QRIS)      |
 | Offline sync validation and idempotency                               | planned (Phase 4)   |
 | Opaque QR tokens, public endpoint rate limits                         | planned (Phase 6)   |
 | Data export/deletion (UU PDP)                                         | planned (Phase 7–8) |

@@ -1,5 +1,5 @@
 import { Head, useForm } from '@inertiajs/react';
-import { Ban, Printer } from 'lucide-react';
+import { Ban, Printer, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import { Field } from '@/components/form-field';
@@ -17,7 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Spinner } from '@/components/ui/spinner';
 import { formatRate, formatRupiah } from '@/lib/money';
-import { index, receipt, voidMethod } from '@/routes/orders';
+import { index, receipt, refund, voidMethod } from '@/routes/orders';
 import { StatusBadge } from './index';
 
 export type OrderDetail = {
@@ -40,6 +40,14 @@ export type OrderDetail = {
     voided_at: string | null;
     voided_by: string | null;
     void_reason: string | null;
+    refund: {
+        at: string;
+        by: string;
+        reason: string;
+        cash_amount: number;
+        card_amount: number;
+        card_reference: string | null;
+    } | null;
     items: {
         id: string;
         name: string;
@@ -62,12 +70,13 @@ export type OrderDetail = {
         amount: number;
         tendered: number | null;
         change: number;
+        reference: string | null;
     }[];
 };
 
 type Props = {
     order: OrderDetail;
-    can: { void: boolean };
+    can: { void: boolean; refund: boolean };
 };
 
 function VoidDialog({
@@ -91,10 +100,10 @@ function VoidDialog({
                     <DialogHeader>
                         <DialogTitle>Batalkan {order.number}?</DialogTitle>
                         <DialogDescription>
-                            Kembalikan {formatRupiah(order.paid_total)} tunai
-                            kepada pelanggan. Transaksi tetap tercatat dengan
-                            status dibatalkan, dan uangnya dikurangkan dari kas
-                            shift.
+                            Kembalikan {formatRupiah(order.paid_total)} kepada
+                            pelanggan. Bagian tunai dikurangkan dari kas shift;
+                            bagian kartu harus dibatalkan juga di mesin EDC.
+                            Transaksi tetap tercatat dengan status dibatalkan.
                         </DialogDescription>
                     </DialogHeader>
                     <Field
@@ -136,8 +145,110 @@ function VoidDialog({
     );
 }
 
+function RefundDialog({
+    order,
+    onClose,
+}: {
+    order: OrderDetail;
+    onClose: () => void;
+}) {
+    const form = useForm({ reason: '', card_reference: '' });
+    const paid = order.payments.filter((payment) => payment.status === 'paid');
+    const cash = paid
+        .filter((payment) => payment.method === 'cash')
+        .reduce((sum, payment) => sum + payment.amount, 0);
+    const card = paid
+        .filter((payment) => payment.method === 'card')
+        .reduce((sum, payment) => sum + payment.amount, 0);
+
+    const submit = (event: FormEvent) => {
+        event.preventDefault();
+        form.transform((data) => ({
+            ...data,
+            card_reference: data.card_reference || null,
+        }));
+        form.post(refund.url(order.id), { onSuccess: onClose });
+    };
+
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="sm:max-w-md">
+                <form onSubmit={submit} className="grid gap-5">
+                    <DialogHeader>
+                        <DialogTitle>Refund {order.number}?</DialogTitle>
+                        <DialogDescription>
+                            {cash > 0 &&
+                                `${formatRupiah(cash)} tunai keluar dari laci shift Anda yang sedang buka di cabang ini. `}
+                            {card > 0 &&
+                                `${formatRupiah(card)} dikembalikan lewat mesin EDC; isi kode refund-nya. `}
+                            Transaksi tetap tercatat dengan status refund.
+                        </DialogDescription>
+                    </DialogHeader>
+                    <Field
+                        label="Alasan"
+                        htmlFor="refund-reason"
+                        error={form.errors.reason}
+                    >
+                        <Input
+                            id="refund-reason"
+                            value={form.data.reason}
+                            onChange={(event) =>
+                                form.setData('reason', event.target.value)
+                            }
+                            maxLength={200}
+                            required
+                            autoFocus
+                        />
+                    </Field>
+                    {card > 0 && (
+                        <Field
+                            label="Kode refund EDC"
+                            htmlFor="refund-card-reference"
+                            error={form.errors.card_reference}
+                        >
+                            <Input
+                                id="refund-card-reference"
+                                value={form.data.card_reference}
+                                onChange={(event) =>
+                                    form.setData(
+                                        'card_reference',
+                                        event.target.value.replace(
+                                            /[^A-Za-z0-9-]/g,
+                                            '',
+                                        ),
+                                    )
+                                }
+                                maxLength={40}
+                                className="num uppercase"
+                                required
+                            />
+                        </Field>
+                    )}
+                    <DialogFooter>
+                        <Button
+                            type="button"
+                            variant="outline"
+                            onClick={onClose}
+                        >
+                            Kembali
+                        </Button>
+                        <Button
+                            variant="destructive"
+                            disabled={form.processing}
+                        >
+                            {form.processing ? <Spinner /> : <Undo2 />}
+                            Refund {formatRupiah(cash + card)}
+                        </Button>
+                    </DialogFooter>
+                </form>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
 export default function OrderShow({ order, can }: Props) {
     const [voiding, setVoiding] = useState(false);
+    const [refunding, setRefunding] = useState(false);
     const voided = order.status === 'voided';
 
     return (
@@ -148,7 +259,10 @@ export default function OrderShow({ order, can }: Props) {
                     title={order.number}
                     description={`${order.branch} · ${order.completed_at} · ${order.cashier}`}
                 >
-                    <StatusBadge status={order.status} />
+                    <StatusBadge
+                        status={order.status}
+                        paymentStatus={order.payment_status}
+                    />
                 </PageHeader>
 
                 <div className="flex flex-wrap gap-2">
@@ -191,6 +305,15 @@ export default function OrderShow({ order, can }: Props) {
                             Batalkan
                         </Button>
                     )}
+                    {can.refund && (
+                        <Button
+                            variant="destructive"
+                            onClick={() => setRefunding(true)}
+                        >
+                            <Undo2 />
+                            Refund
+                        </Button>
+                    )}
                 </div>
 
                 {voided && (
@@ -199,6 +322,24 @@ export default function OrderShow({ order, can }: Props) {
                             Dibatalkan {order.voided_at} oleh {order.voided_by}
                         </p>
                         <p>Alasan: {order.void_reason}</p>
+                    </div>
+                )}
+
+                {order.refund && (
+                    <div className="rounded-md border-2 border-foreground bg-coral px-4 py-3 text-sm text-ink">
+                        <p className="font-semibold">
+                            Refund {order.refund.at} oleh {order.refund.by}
+                        </p>
+                        <p>Alasan: {order.refund.reason}</p>
+                        <p className="num">
+                            {order.refund.cash_amount > 0 &&
+                                `Tunai ${formatRupiah(order.refund.cash_amount)}`}
+                            {order.refund.cash_amount > 0 &&
+                                order.refund.card_amount > 0 &&
+                                ' · '}
+                            {order.refund.card_amount > 0 &&
+                                `Kartu ${formatRupiah(order.refund.card_amount)} (kode ${order.refund.card_reference})`}
+                        </p>
                     </div>
                 )}
 
@@ -277,16 +418,26 @@ export default function OrderShow({ order, can }: Props) {
                                 key={payment.id}
                                 className="mt-2 grid gap-1.5 border-t-2 border-dashed border-foreground/40 pt-2"
                             >
-                                <Row
-                                    label={`Tunai${payment.status === 'refunded' ? ' (dikembalikan)' : ''}`}
-                                    value={formatRupiah(
-                                        payment.tendered ?? payment.amount,
-                                    )}
-                                />
-                                <Row
-                                    label="Kembalian"
-                                    value={formatRupiah(payment.change)}
-                                />
+                                {payment.method === 'card' ? (
+                                    <Row
+                                        label={`Kartu EDC · ${payment.reference ?? ''}${payment.status === 'refunded' ? ' (dikembalikan)' : ''}`}
+                                        value={formatRupiah(payment.amount)}
+                                    />
+                                ) : (
+                                    <>
+                                        <Row
+                                            label={`Tunai${payment.status === 'refunded' ? ' (dikembalikan)' : ''}`}
+                                            value={formatRupiah(
+                                                payment.tendered ??
+                                                    payment.amount,
+                                            )}
+                                        />
+                                        <Row
+                                            label="Kembalian"
+                                            value={formatRupiah(payment.change)}
+                                        />
+                                    </>
+                                )}
                             </div>
                         ))}
                     </CardContent>
@@ -295,6 +446,12 @@ export default function OrderShow({ order, can }: Props) {
 
             {voiding && (
                 <VoidDialog order={order} onClose={() => setVoiding(false)} />
+            )}
+            {refunding && (
+                <RefundDialog
+                    order={order}
+                    onClose={() => setRefunding(false)}
+                />
             )}
         </>
     );

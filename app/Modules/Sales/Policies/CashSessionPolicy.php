@@ -39,4 +39,14 @@ class CashSessionPolicy
             && $user->can('pos.use')
             && $this->branches->allows($session->branch_id);
     }
+
+    /**
+     * Closing: the cashier, or someone with `shift.manage` in that branch
+     * (a shift left open by a cashier who went home).
+     */
+    public function close(User $user, CashSession $session): bool
+    {
+        return $this->operate($user, $session)
+            || ($user->can('shift.manage') && $this->branches->allows($session->branch_id));
+    }
 }

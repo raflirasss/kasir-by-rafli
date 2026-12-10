@@ -28,4 +28,9 @@ class OrderPolicy
     {
         return $user->can('order.void') && $this->branches->allows($order->branch_id);
     }
+
+    public function refund(User $user, Order $order): bool
+    {
+        return $user->can('order.refund') && $this->branches->allows($order->branch_id);
+    }
 }

@@ -4,6 +4,7 @@ namespace App\Modules\Sales\Http\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Branches\Support\BranchAccess;
+use App\Modules\Sales\Actions\RefundOrder;
 use App\Modules\Sales\Actions\VoidOrder;
 use App\Modules\Sales\Models\Order;
 use App\Modules\Sales\Models\OrderItem;
@@ -27,7 +28,7 @@ class OrderController extends Controller
 
         $request->validate([
             'date' => ['nullable', 'date_format:Y-m-d'],
-            'status' => ['nullable', Rule::in(['completed', 'voided'])],
+            'status' => ['nullable', Rule::in(['completed', 'voided', 'refunded'])],
             'branch' => ['nullable', 'uuid'],
             'search' => ['nullable', 'string', 'max:40'],
         ]);
@@ -41,11 +42,13 @@ class OrderController extends Controller
 
         $query = $scope->apply(Order::query())
             ->when($filters['date'] !== '', fn ($q) => $q->whereDate('business_date', $filters['date']))
-            ->when($filters['status'] !== '', fn ($q) => $q->where('status', $filters['status']))
+            ->when($filters['status'] === 'refunded', fn ($q) => $q->where('status', Order::STATUS_COMPLETED)->where('payment_status', Order::PAYMENT_REFUNDED))
+            ->when(in_array($filters['status'], ['completed', 'voided'], true), fn ($q) => $q->where('status', $filters['status']))
             ->when($filters['branch'] !== '', fn ($q) => $q->where('branch_id', $filters['branch']))
             ->when($filters['search'] !== '', fn ($q) => $q->where('number', 'ilike', '%'.addcslashes($filters['search'], '\\%_').'%'));
 
-        $totals = (clone $query)->where('status', Order::STATUS_COMPLETED)
+        // Revenue: completed sales that were not refunded.
+        $totals = (clone $query)->where('status', Order::STATUS_COMPLETED)->where('payment_status', Order::PAYMENT_PAID)
             ->selectRaw('count(*) as orders, coalesce(sum(grand_total), 0) as revenue')
             ->toBase()
             ->first();
@@ -89,6 +92,10 @@ class OrderController extends Controller
                 'void' => ! $order->isVoided()
                     && Gate::allows('void', $order)
                     && $order->cashSession?->isOpen() === true,
+                'refund' => $order->status === Order::STATUS_COMPLETED
+                    && $order->payment_status === Order::PAYMENT_PAID
+                    && $order->cashSession?->isOpen() !== true
+                    && Gate::allows('refund', $order),
             ],
         ]);
     }
@@ -110,6 +117,30 @@ class OrderController extends Controller
             'width' => $request->string('width')->toString() === '80' ? 80 : 58,
             'autoprint' => $request->boolean('print'),
         ]);
+    }
+
+    public function refund(Request $request, Order $order, RefundOrder $refund): RedirectResponse
+    {
+        Gate::authorize('refund', $order);
+
+        $request->validate([
+            'reason' => ['required', 'string', 'min:3', 'max:200'],
+            'card_reference' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-]+$/'],
+        ], attributes: ['reason' => 'alasan', 'card_reference' => 'kode refund EDC']);
+
+        $user = $request->user();
+        abort_if($user === null, 403);
+
+        $refund->handle(
+            $order,
+            $user,
+            $request->string('reason')->trim()->toString(),
+            $request->filled('card_reference') ? strtoupper($request->string('card_reference')->trim()->toString()) : null,
+        );
+
+        Inertia::flash('toast', ['type' => 'success', 'message' => "Transaksi {$order->number} di-refund."]);
+
+        return to_route('orders.show', $order);
     }
 
     public function void(Request $request, Order $order, VoidOrder $void): RedirectResponse
@@ -135,7 +166,7 @@ class OrderController extends Controller
      */
     private function present(Order $order, LocalTime $time): array
     {
-        $order->load(['branch', 'cashier:id,name', 'voidedBy:id,name', 'items.modifiers', 'payments', 'cashSession']);
+        $order->load(['branch', 'cashier:id,name', 'voidedBy:id,name', 'items.modifiers', 'payments', 'cashSession', 'refund.refundedBy:id,name']);
 
         return [
             'id' => $order->id,
@@ -157,6 +188,14 @@ class OrderController extends Controller
             'voided_at' => $time->format($order->voided_at, $order->branch),
             'voided_by' => $order->voidedBy?->name,
             'void_reason' => $order->void_reason,
+            'refund' => $order->refund === null ? null : [
+                'at' => $time->format($order->refund->created_at, $order->branch),
+                'by' => $order->refund->refundedBy->name,
+                'reason' => $order->refund->reason,
+                'cash_amount' => $order->refund->cash_amount,
+                'card_amount' => $order->refund->card_amount,
+                'card_reference' => $order->refund->card_reference,
+            ],
             'items' => $order->items->map(fn (OrderItem $item): array => [
                 'id' => $item->id,
                 'name' => $item->displayName(),
@@ -182,6 +221,7 @@ class OrderController extends Controller
                 'amount' => $payment->amount,
                 'tendered' => $payment->tendered,
                 'change' => $payment->change_amount,
+                'reference' => $payment->reference,
             ])->all(),
         ];
     }
