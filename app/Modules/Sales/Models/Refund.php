@@ -25,6 +25,7 @@ use LogicException;
  * @property string|null $card_reference
  * @property string $reason
  * @property string $refunded_by_user_id
+ * @property bool $restocked
  * @property CarbonImmutable $created_at
  * @property-read User $refundedBy
  */
@@ -44,6 +45,7 @@ class Refund extends Model
             'cash_amount' => 'integer',
             'card_amount' => 'integer',
             'created_at' => 'immutable_datetime',
+            'restocked' => 'boolean',
         ];
     }
 

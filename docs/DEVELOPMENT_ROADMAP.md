@@ -4,7 +4,7 @@ The platform is built in eight phases. A phase is finished only when its exit
 criteria are met and its tests are green; the next major phase does not start
 while critical tests of the current one fail.
 
-**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) is next.**
+**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) part 1 built; part 2 (suppliers, purchasing, transfers) is next.**
 
 ## Phase summary
 
@@ -289,7 +289,8 @@ conflict accepted from the review page; order shows the adjustment.
   queue can be sent; the queue stays on the device for that user.
 - Offline reload needs the cashier page to have been opened online once on
   that device, over https or localhost.
-- Stock is not involved yet; stock conflicts arrive with Phase 5.
+- Stock never blocks a sale (Phase 5), so offline sales cause no stock
+  conflicts; a balance may go below zero and is flagged on the stock page.
 
 ## Phase 5 — Inventory
 
@@ -299,6 +300,43 @@ inventory reports (plus opname, transfers, recipes/BOM for food businesses).
 Exit criteria: balances always equal the sum of ledger movements; concurrent
 sales do not corrupt balances; sales and refunds post movements; tests for
 each movement type.
+
+### Part 1 built (2026-12-10)
+
+- [x] Inventory items per business: ingredients (g, kg, ml, liter, pcs) and
+      sellable variants counted per piece; stock per branch
+- [x] Append-only `stock_movements` ledger; `stock_balances` kept by a
+      database trigger in the same transaction under a row lock; the
+      application cannot write balances (policy), movements cannot be
+      changed or deleted (RLS + model guard)
+- [x] Moving-average valuation in the trigger; cost of goods stored on each
+      sold line (`order_items.cost_amount`)
+- [x] Recipes (BOM): ingredients per sold unit; a variant is either counted
+      per piece or uses a recipe, never both
+- [x] Sales deduct stock (never blocked; balances may go below zero and are
+      flagged); voids return it at the value it left with; refunds return
+      it only when the cashier ticks "Kembalikan barang ke stok"
+- [x] Manual adjustments with reason and optional unit cost (opening
+      stock), wastage, stock opname with a kept count sheet
+- [x] Stock page (value, low stock, negative), movement history with
+      filters, recipe editor; permissions `inventory.view`,
+      `inventory.manage`; all changes audited
+- [x] Demo data: beans, milk, palm sugar with recipes for the coffees,
+      croissants per piece, opening stock in both branches
+
+Checks: Pest 255 passed (1790 assertions; new `InventoryTest`, 10 tests),
+PHPStan 0, TypeScript/lint/build pass, Playwright 5/5 (adds wastage and a
+stock count with "2.500,5"). Browser: ingredient added with opening stock.
+
+Not proven by an automated test: two sales of the same item in parallel.
+The trigger locks the balance row (`SELECT … FOR UPDATE`), so they queue;
+a single PHP test process cannot run two transactions at once.
+
+### Part 2 (next)
+
+- [ ] Suppliers, purchase orders, goods receiving (posts `purchase`)
+- [ ] Transfers between branches (`transfer_out` / `transfer_in`)
+- [ ] Production batches; modifiers that use ingredients (e.g. oat milk)
 
 ## Phase 6 — Restaurant
 

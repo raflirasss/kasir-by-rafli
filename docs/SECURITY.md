@@ -232,6 +232,17 @@ is informational.
   for financial or stock data.
 - Local data on the device is limited to what the cashier needs.
 
+## 8a. Inventory integrity — built (Phase 5)
+
+- Stock changes only by appending to `stock_movements` (RLS append-only;
+  model refuses update/delete).
+- `stock_balances` can be read and locked within the tenant, but any insert
+  or update fails unless it comes from the ledger trigger (`app.stock_writer`
+  is set only inside it). A test proves a direct update is rejected.
+- Outgoing value is computed by the database, not the client.
+- Manual stock-outs cannot exceed the locked current balance; counts read
+  the system quantity under the same lock.
+
 ## 9. Audit logging — built (Phase 1)
 
 - State-changing actions write an `audit_logs` row in the same transaction

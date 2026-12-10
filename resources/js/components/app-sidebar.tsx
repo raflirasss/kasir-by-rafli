@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 import {
+    Boxes,
     Building2,
     CloudAlert,
     History,
@@ -27,6 +28,7 @@ import {
 } from '@/components/ui/sidebar';
 import { usePermissions } from '@/hooks/use-permissions';
 import { dashboard, pos } from '@/routes';
+import { index as inventory } from '@/routes/inventory';
 import { index as offlineConflicts } from '@/routes/offline-conflicts';
 import { index as products } from '@/routes/catalog/products';
 import { index as orders } from '@/routes/orders';
@@ -52,6 +54,12 @@ const navItems: NavItem[] = [
         href: shifts(),
         icon: Wallet,
         permission: ['pos.use', 'shift.view'],
+    },
+    {
+        title: 'Stok',
+        href: inventory(),
+        icon: Boxes,
+        permission: 'inventory.view',
     },
     {
         title: 'Transaksi offline',

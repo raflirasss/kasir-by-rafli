@@ -2,6 +2,7 @@ import { Head, useForm } from '@inertiajs/react';
 import { Ban, Printer, Undo2 } from 'lucide-react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import { CheckRow } from '@/components/check-row';
 import { Field } from '@/components/form-field';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
@@ -51,6 +52,7 @@ export type OrderDetail = {
         cash_amount: number;
         card_amount: number;
         card_reference: string | null;
+        restocked: boolean;
     } | null;
     items: {
         id: string;
@@ -156,7 +158,7 @@ function RefundDialog({
     order: OrderDetail;
     onClose: () => void;
 }) {
-    const form = useForm({ reason: '', card_reference: '' });
+    const form = useForm({ reason: '', card_reference: '', restock: false });
     const paid = order.payments.filter((payment) => payment.status === 'paid');
     const cash = paid
         .filter((payment) => payment.method === 'cash')
@@ -204,6 +206,12 @@ function RefundDialog({
                             autoFocus
                         />
                     </Field>
+                    <CheckRow
+                        checked={form.data.restock}
+                        onChange={(checked) => form.setData('restock', checked)}
+                        label="Kembalikan barang ke stok"
+                        description="Hanya jika barangnya kembali utuh dan bisa dijual lagi. Makanan dan minuman yang sudah dibuat biasanya tidak."
+                    />
                     {card > 0 && (
                         <Field
                             label="Kode refund EDC"
@@ -353,6 +361,9 @@ export default function OrderShow({ order, can }: Props) {
                             {order.refund.card_amount > 0 &&
                                 `Kartu ${formatRupiah(order.refund.card_amount)} (kode ${order.refund.card_reference})`}
                         </p>
+                        {order.refund.restocked && (
+                            <p>Barang dikembalikan ke stok.</p>
+                        )}
                     </div>
                 )}
 

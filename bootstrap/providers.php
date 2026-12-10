@@ -4,6 +4,7 @@ use App\Modules\Access\AccessServiceProvider;
 use App\Modules\Audit\AuditServiceProvider;
 use App\Modules\Branches\BranchesServiceProvider;
 use App\Modules\Catalog\CatalogServiceProvider;
+use App\Modules\Inventory\InventoryServiceProvider;
 use App\Modules\Onboarding\OnboardingServiceProvider;
 use App\Modules\Sales\SalesServiceProvider;
 use App\Modules\Team\TeamServiceProvider;
@@ -24,4 +25,5 @@ return [
     AuditServiceProvider::class,
     CatalogServiceProvider::class,
     SalesServiceProvider::class,
+    InventoryServiceProvider::class,
 ];

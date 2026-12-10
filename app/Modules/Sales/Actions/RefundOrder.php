@@ -4,6 +4,7 @@ namespace App\Modules\Sales\Actions;
 
 use App\Models\User;
 use App\Modules\Audit\Support\AuditLogger;
+use App\Modules\Inventory\Actions\SaleStock;
 use App\Modules\Sales\Models\CashMovement;
 use App\Modules\Sales\Models\CashSession;
 use App\Modules\Sales\Models\Order;
@@ -27,18 +28,21 @@ use Illuminate\Validation\ValidationException;
  */
 class RefundOrder
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly SaleStock $stock,
+    ) {}
 
-    public function handle(Order $order, User $user, string $reason, ?string $cardReference): Refund
+    public function handle(Order $order, User $user, string $reason, ?string $cardReference, bool $restock = false): Refund
     {
         try {
-            return DB::transaction(fn (): Refund => $this->refund($order, $user, $reason, $cardReference));
+            return DB::transaction(fn (): Refund => $this->refund($order, $user, $reason, $cardReference, $restock));
         } catch (UniqueConstraintViolationException) {
             throw ValidationException::withMessages(['reason' => 'Transaksi ini sudah di-refund.']);
         }
     }
 
-    private function refund(Order $order, User $user, string $reason, ?string $cardReference): Refund
+    private function refund(Order $order, User $user, string $reason, ?string $cardReference, bool $restock): Refund
     {
         $locked = Order::query()->whereKey($order->id)->lockForUpdate()->firstOrFail();
 
@@ -91,6 +95,7 @@ class RefundOrder
         $refund->card_reference = $card > 0 ? $cardReference : null;
         $refund->reason = $reason;
         $refund->refunded_by_user_id = $user->id;
+        $refund->restocked = $restock;
         $refund->created_at = $now;
         $refund->save();
 
@@ -111,12 +116,18 @@ class RefundOrder
         $locked->payment_status = Order::PAYMENT_REFUNDED;
         $locked->save();
 
+        // Goods that came back unused can be sold again; food usually cannot.
+        if ($restock) {
+            $this->stock->giveBack($locked, 'refund', $user->id, $reason);
+        }
+
         $this->audit->record('order.refunded', $locked, [
             'name' => $locked->number,
             'amount' => $refund->amount,
             'cash' => $cash,
             'card' => $card,
             'reason' => $reason,
+            'restocked' => $restock,
         ], $locked->branch_id);
 
         return $refund;

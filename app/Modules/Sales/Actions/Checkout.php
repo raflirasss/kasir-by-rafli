@@ -5,6 +5,7 @@ namespace App\Modules\Sales\Actions;
 use App\Models\User;
 use App\Modules\Branches\Models\Branch;
 use App\Modules\Catalog\Models\Discount;
+use App\Modules\Inventory\Actions\SaleStock;
 use App\Modules\Sales\Models\CashMovement;
 use App\Modules\Sales\Models\CashSession;
 use App\Modules\Sales\Models\Order;
@@ -39,6 +40,7 @@ class Checkout
     public function __construct(
         private readonly TenantContext $context,
         private readonly CartPricer $pricer,
+        private readonly SaleStock $stock,
     ) {}
 
     /**
@@ -179,12 +181,18 @@ class Checkout
         $order->completed_at = $soldAt;
         $order->save();
 
+        // Stock first, so each line is stored with its cost of goods (order
+        // items are append-only).
+        $stockPlan = $this->stock->plan(array_values(array_unique(array_column($lines, 'product_variant_id'))));
+
         foreach ($lines as $position => $line) {
             $modifiers = $line['modifiers'];
             unset($line['modifiers']);
 
             $item = new OrderItem;
-            $item->forceFill([...$line, 'order_id' => $order->id, 'position' => $position, 'created_at' => $now]);
+            $item->id = $item->newUniqueId();
+            $cost = $this->stock->consume($stockPlan, $order, $item->id, $line['product_variant_id'], $line['quantity'], $cashier->id);
+            $item->forceFill([...$line, 'order_id' => $order->id, 'position' => $position, 'created_at' => $now, 'cost_amount' => $cost]);
             $item->save();
 
             foreach ($modifiers as $modifier) {

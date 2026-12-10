@@ -213,6 +213,26 @@ Original plan (a device API with bootstrap) kept for reference:
   `conflict` (with a conflict id and reason), or `rejected`.
 - Offline operations may only contain cash payments.
 
+### 4.3a Inventory — built (Phase 5, part 1)
+
+Session routes, current branch from the branch switcher:
+
+| Method | Path                             | Purpose                                                | Permission         |
+| ------ | -------------------------------- | ------------------------------------------------------ | ------------------ |
+| GET    | `/inventory`                     | Stock, value, low stock                                | `inventory.view`   |
+| GET    | `/inventory/movements`           | Ledger (filters `item`, `type`)                        | `inventory.view`   |
+| POST   | `/inventory/items`               | New ingredient or counted variant (+ opening)          | `inventory.manage` |
+| PATCH  | `/inventory/items/{item}`        | Name, unit (before any movement), minimum              | `inventory.manage` |
+| DELETE | `/inventory/items/{item}`        | Archive                                                | `inventory.manage` |
+| POST   | `/inventory/items/{item}/adjust` | `direction`, `type`, `quantity`, `unit_cost`, `reason` | `inventory.manage` |
+| GET    | `/inventory/opname`              | Count sheet and recent counts                          | `inventory.manage` |
+| POST   | `/inventory/opname`              | `counts[] {inventory_item_id, counted}`, `note`        | `inventory.manage` |
+| GET    | `/inventory/recipes`             | Recipes                                                | `inventory.manage` |
+| PUT    | `/inventory/recipes/{variant}`   | Replace `lines[] {inventory_item_id, quantity}`        | `inventory.manage` |
+
+Quantities are strings with a dot and up to three decimals. `POST
+/orders/{order}/refund` accepts `restock` (boolean).
+
 ### 4.4 Public QR ordering — PLANNED (Phase 6)
 
 - `GET /q/{token}` — menu for the table identified by an opaque token. The URL

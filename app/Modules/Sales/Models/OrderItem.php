@@ -23,6 +23,7 @@ use LogicException;
  * @property string|null $sku
  * @property int $unit_price
  * @property int|null $unit_cost
+ * @property int|null $cost_amount Cost of goods from stock movements; null when nothing is tracked.
  * @property int $quantity
  * @property string|null $tax_name
  * @property int $tax_rate_bp
@@ -50,6 +51,7 @@ class OrderItem extends Model
         return [
             'unit_price' => 'integer',
             'unit_cost' => 'integer',
+            'cost_amount' => 'integer',
             'quantity' => 'integer',
             'tax_rate_bp' => 'integer',
             'tax_inclusive' => 'boolean',

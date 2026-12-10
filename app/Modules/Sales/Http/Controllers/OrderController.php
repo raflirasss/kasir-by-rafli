@@ -127,6 +127,7 @@ class OrderController extends Controller
         $request->validate([
             'reason' => ['required', 'string', 'min:3', 'max:200'],
             'card_reference' => ['nullable', 'string', 'max:40', 'regex:/^[A-Za-z0-9\-]+$/'],
+            'restock' => ['boolean'],
         ], attributes: ['reason' => 'alasan', 'card_reference' => 'kode refund EDC']);
 
         $user = $request->user();
@@ -137,6 +138,7 @@ class OrderController extends Controller
             $user,
             $request->string('reason')->trim()->toString(),
             $request->filled('card_reference') ? strtoupper($request->string('card_reference')->trim()->toString()) : null,
+            $request->boolean('restock'),
         );
 
         Inertia::flash('toast', ['type' => 'success', 'message' => "Transaksi {$order->number} di-refund."]);
@@ -199,6 +201,7 @@ class OrderController extends Controller
                 'cash_amount' => $order->refund->cash_amount,
                 'card_amount' => $order->refund->card_amount,
                 'card_reference' => $order->refund->card_reference,
+                'restocked' => $order->refund->restocked,
             ],
             'items' => $order->items->map(fn (OrderItem $item): array => [
                 'id' => $item->id,

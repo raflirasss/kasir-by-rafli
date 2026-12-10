@@ -266,6 +266,29 @@ Migrations `2026_12_13_000001` and `…000002`.
 | `orders.adjustment_total` | device total − server total for accepted conflicts; check: only on `pos_offline`                                                                                                                      |
 | `offline_sale_conflicts`  | branch, shift, cashier, device, `client_uuid` (unique per tenant), raw payload (jsonb), reason, totals, status pending/accepted/rejected with consistency check, resolver, note, order; RLS no-delete |
 
+## Part A5 — Phase 5 schema, part 1 (inventory)
+
+Migrations `2026_12_14_000001` and `…000002`. Deviation from the plan in
+Part B: stock is per **branch**, not per warehouse — every branch had
+exactly one stock location in the plan, so the extra table added nothing
+yet.
+
+| Table / column                        | Notes                                                                                                                             |
+| ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `inventory_items`                     | name, unit (`pcs g kg ml l`), optional `product_variant_id` (counted per piece), `min_stock`; soft delete; unique name/variant    |
+| `recipe_lines`                        | variant → item, quantity per sold unit (> 0); unique per pair                                                                     |
+| `stock_movements`                     | append-only; signed quantity numeric(14,3), type with sign check, `cost_total`, `balance_after`, order/line, source, reason, user |
+| `stock_balances`                      | PK (tenant, branch, item); quantity, `avg_cost` numeric(18,4); written only by trigger `stock_movement_apply`                     |
+| `stock_opnames`, `stock_opname_lines` | count sheet: system quantity, counted, difference (check: difference = counted − system); append-only                             |
+| `order_items.cost_amount`             | cost of goods from the line's movements                                                                                           |
+| `refunds.restocked`                   | whether the refund put goods back                                                                                                 |
+
+Trigger `stock_movement_apply` (BEFORE INSERT on `stock_movements`): creates
+the balance row if needed, locks it, values outgoing stock at the average,
+moves the average for incoming stock with a cost, sets `balance_after`, and
+updates the balance. Balance writes pass the RLS check only while the
+trigger has set `app.stock_writer`.
+
 ## Part B — Later phases (conceptual, reviewed, not yet migrated)
 
 All tables below carry `id`, `tenant_id`, timestamps, and RLS unless noted.

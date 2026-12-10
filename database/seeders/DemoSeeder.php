@@ -5,11 +5,16 @@ namespace Database\Seeders;
 use App\Models\User;
 use App\Modules\Access\Models\Role;
 use App\Modules\Branches\Actions\CreateBranch;
+use App\Modules\Branches\Models\Branch;
 use App\Modules\Catalog\Actions\SaveProduct;
 use App\Modules\Catalog\Models\Category;
 use App\Modules\Catalog\Models\Discount;
 use App\Modules\Catalog\Models\ModifierGroup;
+use App\Modules\Catalog\Models\ProductVariant;
 use App\Modules\Catalog\Models\TaxRate;
+use App\Modules\Inventory\Actions\SaveRecipe;
+use App\Modules\Inventory\Models\InventoryItem;
+use App\Modules\Inventory\Support\StockLedger;
 use App\Modules\Onboarding\Actions\RegisterBusiness;
 use App\Modules\Tenancy\Models\TenantUser;
 use App\Modules\Tenancy\Support\TenantContext;
@@ -83,6 +88,7 @@ class DemoSeeder extends Seeder
             $membership->syncBranches([$branch->id]);
 
             $this->seedCatalog();
+            $this->seedInventory();
         });
     }
 
@@ -147,6 +153,66 @@ class DemoSeeder extends Seeder
                     'cost' => intdiv($variant[1] * 35, 100),
                 ], $variants, array_keys($variants)),
             ]);
+        }
+    }
+
+    /**
+     * Ingredients with recipes for the coffees, croissants counted per piece,
+     * and opening stock in both branches.
+     */
+    private function seedInventory(): void
+    {
+        $ingredients = [
+            // name, unit, minimum, opening per branch, cost per unit
+            'Biji kopi' => ['g', '500', '3000', 250],
+            'Susu segar' => ['ml', '2000', '10000', 22],
+            'Gula aren' => ['g', '300', '2000', 40],
+        ];
+        foreach ($ingredients as $name => [$unit, $minimum]) {
+            $item = new InventoryItem;
+            $item->name = $name;
+            $item->unit = $unit;
+            $item->min_stock = $minimum;
+            $item->save();
+        }
+
+        $find = fn (string $name): InventoryItem => InventoryItem::query()->where('name', $name)->firstOrFail();
+
+        $croissant = ProductVariant::query()->where('sku', 'KS-08')->firstOrFail();
+        $tracked = new InventoryItem;
+        $tracked->name = 'Croissant Butter';
+        $tracked->unit = 'pcs';
+        $tracked->product_variant_id = $croissant->id;
+        $tracked->min_stock = '5';
+        $tracked->save();
+
+        $recipes = [
+            'KS-01-1' => ['Biji kopi' => '18', 'Susu segar' => '150', 'Gula aren' => '20'],
+            'KS-01-2' => ['Biji kopi' => '18', 'Susu segar' => '220', 'Gula aren' => '30'],
+            'KS-02-1' => ['Biji kopi' => '18'],
+            'KS-02-2' => ['Biji kopi' => '18'],
+            'KS-03' => ['Biji kopi' => '18', 'Susu segar' => '180'],
+            'KS-04' => ['Biji kopi' => '18', 'Susu segar' => '150', 'Gula aren' => '25'],
+        ];
+        $save = app(SaveRecipe::class);
+
+        foreach ($recipes as $sku => $lines) {
+            $variant = ProductVariant::query()->where('sku', $sku)->firstOrFail();
+            $save->handle($variant, array_map(
+                fn (string $name, string $quantity): array => ['inventory_item_id' => $find($name)->id, 'quantity' => $quantity],
+                array_keys($lines),
+                array_values($lines),
+            ));
+        }
+
+        $ledger = app(StockLedger::class);
+
+        foreach (Branch::query()->get() as $branch) {
+            foreach ($ingredients as $name => [, , $opening, $cost]) {
+                $ledger->post($branch->id, $find($name)->id, 'adjustment', $opening, ['cost_total' => (int) $opening * $cost, 'reason' => 'Stok awal']);
+            }
+
+            $ledger->post($branch->id, $tracked->id, 'adjustment', '20', ['cost_total' => 20 * 9000, 'reason' => 'Stok awal']);
         }
     }
 }

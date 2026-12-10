@@ -266,3 +266,59 @@ test('offline sale: kept on the device, survives a reload, synced when back onli
     await expect(row).toHaveCount(1);
     await expect(row).toContainText('Rp 23.100');
 });
+
+test('stock: sales deduct it, wastage and a stock count are recorded', async ({
+    page,
+}) => {
+    await signIn(page, 'demo@kasir.test');
+    await page.goto('/inventory');
+    await expect(
+        page.getByRole('heading', { name: 'Stok · Pusat' }),
+    ).toBeVisible();
+
+    // Croissants sold at Pusat by the earlier tests left the shelf.
+    await page.goto('/inventory/movements');
+    await expect(
+        page
+            .getByRole('row')
+            .filter({ hasText: 'Croissant Butter' })
+            .filter({ hasText: 'Penjualan' })
+            .first(),
+    ).toBeVisible();
+
+    await page.goto('/inventory');
+    const croissants = page
+        .getByRole('row')
+        .filter({ hasText: 'Croissant Butter' });
+    const before = Number(
+        ((await croissants.locator('td').nth(1).textContent()) ?? '').replace(
+            /[^\d-]/g,
+            '',
+        ),
+    );
+
+    // One croissant dropped on the floor.
+    await croissants.getByRole('button', { name: 'Sesuaikan' }).click();
+    const adjust = page.getByRole('dialog');
+    await adjust.getByRole('radio', { name: 'Rusak/terbuang' }).click();
+    await adjust.getByLabel('Jumlah (pcs)').fill('1');
+    await adjust.getByLabel('Alasan').fill('Jatuh');
+    await adjust.getByRole('button', { name: 'Simpan' }).click();
+    await expect(croissants.locator('td').nth(1)).toHaveText(
+        `${before - 1} pcs`,
+    );
+
+    // Count the coffee beans: 2.500,5 g on the shelf.
+    await page.getByRole('link', { name: 'Stok opname' }).click();
+    await expect(page).toHaveURL(/\/inventory\/opname$/);
+    await page.getByLabel('Biji kopi', { exact: true }).fill('2.500,5');
+    await page.getByRole('button', { name: 'Simpan stok opname' }).click();
+    await expect(page.getByText(/Stok opname disimpan/)).toBeVisible();
+    await expect(
+        page
+            .getByRole('row')
+            .filter({ hasText: 'Biji kopi' })
+            .locator('td')
+            .nth(1),
+    ).toHaveText('2.500,5 gram');
+});

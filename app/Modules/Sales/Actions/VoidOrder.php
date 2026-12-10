@@ -4,6 +4,7 @@ namespace App\Modules\Sales\Actions;
 
 use App\Models\User;
 use App\Modules\Audit\Support\AuditLogger;
+use App\Modules\Inventory\Actions\SaleStock;
 use App\Modules\Sales\Models\CashMovement;
 use App\Modules\Sales\Models\CashSession;
 use App\Modules\Sales\Models\Order;
@@ -22,7 +23,10 @@ use Illuminate\Validation\ValidationException;
  */
 class VoidOrder
 {
-    public function __construct(private readonly AuditLogger $audit) {}
+    public function __construct(
+        private readonly AuditLogger $audit,
+        private readonly SaleStock $stock,
+    ) {}
 
     public function handle(Order $order, User $user, string $reason): Order
     {
@@ -66,6 +70,9 @@ class VoidOrder
                 $movement->user_id = $user->id;
                 $movement->save();
             }
+
+            // The sale did not happen: its stock comes back.
+            $this->stock->giveBack($locked, 'void', $user->id, $reason);
 
             $this->audit->record('order.voided', $locked, [
                 'name' => $locked->number,

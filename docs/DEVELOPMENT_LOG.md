@@ -6,6 +6,52 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Phase 5: Inventory, part 1
+
+### Decisions
+
+1. **The database keeps the balance.** A trigger on the ledger updates the
+   balance in the same statement, under a row lock, and computes the value
+   of outgoing stock. Balances therefore equal the sum of movements no
+   matter which code path wrote the movement, and the app cannot write
+   balances at all.
+2. **Moving average, fractional per unit.** A gram of coffee can cost
+   Rp 0,25, so `avg_cost` is numeric; movement values and line costs are
+   whole rupiah.
+3. **Sales never wait for stock.** A cashier should not turn a customer away
+   because the count is off; negative balances are shown in red instead.
+   Manual stock-outs, which are deliberate, cannot exceed the balance.
+4. **Void returns stock; refund only on request.** A voided sale did not
+   happen. A refunded coffee was made and cannot be sold again.
+5. **Per branch, no warehouses yet** (see DATABASE_DESIGN Part A5).
+6. **Recipe or per-piece, not both**, so nothing is deducted twice by
+   mistake.
+
+### Problems found
+
+- `SELECT … FOR UPDATE` under RLS also applies the table's UPDATE policy.
+  The first policy hid balance rows from the locked read, so stock looked
+  like zero (the adjust and opname tests caught it), and a direct UPDATE was
+  silently skipped instead of failing. Fixed: the UPDATE policy's USING
+  clause is the tenant check; the writer check is in WITH CHECK, so locking
+  works and a direct write raises an error.
+- `migrate:fresh` drops tables but not functions: the trigger function is
+  created with `CREATE OR REPLACE`.
+- PHPStan flagged bcmath arguments as plain strings; `Quantity` now checks
+  values are numeric before computing.
+
+### Verification
+
+Pest 255 passed (`InventoryTest`: moving average, wastage, refused
+stock-out, balances not writable, movements immutable, recipe + per-piece
+deduction with line cost, negative stock flagged, void and refund with and
+without restock, opname sheet, recipe/per-piece exclusion, archive,
+permissions, other tenants, balances = sum of movements). PHPStan 0,
+TS/lint/build pass, Playwright 5/5. Browser: ingredient added with opening
+stock and cost; value shown correctly.
+
+---
+
 ## 2026-12-10 — Phase 4: Offline (Phase 4 closed)
 
 ### Decisions
