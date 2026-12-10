@@ -6,6 +6,15 @@ backed by a named check.
 
 ---
 
+## 2026-12-10 — Phase 7 closed without plans and billing
+
+Owner's decision: the project is a portfolio piece and stays free to use
+for everyone. Phase 7 part 3 (subscription plans, plan limits, billing) is
+dropped, not deferred. The home page no longer lists "Paket langganan" as
+coming. Next: Phase 8 (production readiness).
+
+---
+
 ## 2026-12-10 — Phase 7: Advanced SaaS, part 2 (customers and loyalty)
 
 ### Decisions

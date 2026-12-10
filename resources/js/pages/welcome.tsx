@@ -92,7 +92,7 @@ const available: Feature[] = [
     },
 ];
 
-const upcoming = ['QRIS', 'Paket langganan'];
+const upcoming = ['QRIS'];
 
 export default function Welcome() {
     const { auth } = usePage().props;

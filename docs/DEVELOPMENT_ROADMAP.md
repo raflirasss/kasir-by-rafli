@@ -4,7 +4,7 @@ The platform is built in eight phases. A phase is finished only when its exit
 criteria are met and its tests are green; the next major phase does not start
 while critical tests of the current one fail.
 
-**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) complete except kitchen stations and per-item status. Phase 7 (advanced SaaS) parts 1 (reports) and 2 (customers and loyalty) built; part 3 (plans and entitlements) is next.**
+**Current position: Phases 1 and 2 complete; Phase 3 done except QRIS (2026-12-10). QRIS waits until the owner has registered with a QRIS provider (owner's decision). Phase 4 (offline) complete. Phase 5 (inventory) complete except production batches and ingredient-using modifiers. Phase 6 (restaurant) complete except kitchen stations and per-item status. Phase 7 (advanced SaaS) complete (reports, customers and loyalty); plans and billing dropped by the owner's decision: the app is a free portfolio project. Phase 8 (production readiness) is next.**
 
 ## Phase summary
 
@@ -522,10 +522,14 @@ Checks: Pest 302 passed (new `LoyaltyTest`, 12 tests), PHPStan 0,
 TypeScript/lint/build pass, Playwright 11/11 (register at the till, earn,
 pay with points, ledger).
 
-### Part 3 (next) — plans and entitlements
+### Part 3 — plans and entitlements: dropped (2026-12-10)
 
-- [ ] Plans with limits (branches, members, devices), enforced on the
-      server; subscription billing kept apart from POS payments
+Owner's decision: Kasir by Rafli is a portfolio project, free to use for
+everyone, so there are no plans, plan limits or subscription billing. The
+exit criteria about entitlements and subscription billing no longer apply;
+the ones about reports (reconcile with orders and payments; revenue and
+profit separate) are met by part 1. If monetisation is wanted later, the
+design notes stay in DATABASE_DESIGN Part B.
 
 ## Phase 8 — Production readiness
 

@@ -8,8 +8,9 @@ monolith with an Inertia + React front end.
 > complete; Phase 3 is done except QRIS, which waits for a QRIS provider
 > account. Phase 4 (offline sales) is complete; Phase 5 (inventory) is built
 > except production batches; Phase 6 (restaurant) is built except kitchen
-> stations; Phase 7 parts 1 and 2 (reports, customers and loyalty) are
-> built.** There is no QRIS or subscription billing yet. See
+> stations; Phase 7 (reports, customers and loyalty) is complete.** The
+> app is free to use (a portfolio project; no subscription plans). QRIS is
+> not built yet. See
 > [docs/DEVELOPMENT_ROADMAP.md](docs/DEVELOPMENT_ROADMAP.md).
 
 ## What works today
